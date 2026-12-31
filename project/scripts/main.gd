@@ -1,0 +1,159 @@
+extends Node
+## Switches between the menus and the night, and applies the settings.
+
+var room := Room.new()
+var menu := Menu.new()
+var hud := Hud.new()
+var night: NightView
+var backdrop := Camera3D.new()
+var _spin := 0.0
+var _crickets := AudioStreamPlayer.new()
+var _show: Array[Node3D] = []      # aliens on the ceiling behind the menu
+
+
+func _ready() -> void:
+	add_child(room)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud.visible = false
+	layer.add_child(hud)
+	layer.add_child(menu)
+	add_child(backdrop)
+	backdrop.fov = 66
+	for i in 9:
+		var a := Figure.alien()
+		a.position = Vector3(-3.6 + fposmod(i * 2.17, 6.4), Room.H - 0.02, -3.4 + fposmod(i * 1.43, 4.6))
+		a.basis = Basis(Vector3.BACK, PI) * Basis(Vector3.UP, i * 1.9)
+		a.scale = Vector3.ONE * 1.6
+		add_child(a)
+		_show.append(a)
+	var wav: AudioStreamWAV = load("res://assets/sounds/night.wav")
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = wav.data.size() / 2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else int(wav.get_length() * wav.mix_rate)
+	_crickets.stream = wav
+	add_child(_crickets)
+	_crickets.play()
+	Net.fill = Settings.data.fill
+	if Settings.data.name != "":
+		Net.me.name = Net.clean_name(Settings.data.name)
+	Settings.changed.connect(_apply_settings)
+	_apply_settings()
+	Net.match_started.connect(_begin)
+	Net.match_ended.connect(_ended)
+	Net.closed.connect(_closed)
+	menu.resume_pressed.connect(_pause.bind(false))
+	menu.leave_match_pressed.connect(func(): Net.leave(""))
+	Updater.progress.connect(func(text: String): menu.open("wait", text))
+	menu.open("wait", "")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await Updater.check()
+	menu.open("lobby" if Net.mode != "" else "main")
+
+
+func _process(dt: float) -> void:
+	if not night:
+		_spin += dt * 0.16
+		backdrop.position = Vector3(-0.4 + sin(_spin) * 0.8, 1.35, 4.4)
+		backdrop.look_at(Vector3(-1.9 + sin(_spin) * 0.3, 1.75 + sin(_spin * 0.7) * 0.15, -2.0))
+
+
+func _begin() -> void:
+	_clear_night()
+	for a in _show:
+		a.visible = false
+	night = NightView.new(room, hud)
+	add_child(night)
+	menu.close()
+	hud.clear()
+	hud.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _clear_night() -> void:
+	if night:
+		night.queue_free()
+		night = null
+	hud.visible = false
+	for a in _show:
+		a.visible = true
+	room.env.ambient_light_color = Color("#7d92cc")
+	room.env.ambient_light_energy = 0.42
+	room.moon.light_color = Color("#8fb0ff")
+	room.moon.light_energy = 0.55
+	backdrop.make_current()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _ended(won: bool) -> void:
+	if not night:
+		return
+	var k := night.me()
+	var title := "You survived the night!"
+	if k and k.state == Sim.COWARD:
+		title = "You chickened out!"
+	elif k and k.state == Sim.BUSTED:
+		title = "Busted!"
+	elif not k:
+		title = "The night is over."
+	var rows := night.board()
+	var made_it := won and (not k or k.state == Sim.IN)
+	var note := "The sun came up and Dad never got everyone." if won else "Every kid at the controls is in bed. Dad wins."
+	if won and k and k.state != Sim.IN:
+		note = "The others made it to sunrise without you."
+	_clear_night()
+	menu.results = rows
+	menu.open("result", title + "\n" + note)
+	var p := AudioStreamPlayer.new()
+	p.stream = load("res://assets/sounds/%s.wav" % ("win" if made_it else "lose"))
+	p.finished.connect(p.queue_free)
+	add_child(p)
+	p.play()
+
+
+func _closed(reason: String) -> void:
+	_clear_night()
+	menu.open("main", reason)
+
+
+func _pause(on: bool) -> void:
+	if not night:
+		return
+	night.paused = on
+	if Net.mode == "solo":
+		night.process_mode = PROCESS_MODE_DISABLED if on else PROCESS_MODE_INHERIT
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	if on:
+		menu.open("pause")
+	else:
+		menu.close()
+
+
+func _input(e: InputEvent) -> void:
+	if e.is_action_pressed("menu") and night:
+		_pause(not night.paused)
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and night and not night.paused:
+		_pause(true)
+
+
+func _apply_settings() -> void:
+	var s: Dictionary = Settings.data
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, s.volume)))
+	_crickets.volume_db = -10.0
+	if DisplayServer.get_name() != "headless":
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if s.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != want:
+			DisplayServer.window_set_mode(want)
+	var q: int = clampi(s.quality, 0, 2)
+	var v := get_viewport()
+	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	v.scaling_3d_scale = [0.75, 1.0, 1.0][q]
+	v.positional_shadow_atlas_size = [2048, 4096, 8192][q]
+	room.env.ssao_enabled = q > 0
+	room.env.glow_enabled = q > 0
+	room.env.ssil_enabled = q == 2
