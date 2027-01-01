@@ -1,13 +1,14 @@
 [gd_resource type="StandardMaterial3D" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/textures/boards.png" id="1_32wm0"]
-[ext_resource type="Texture2D" path="res://assets/textures/boards_n.png" id="2_7ol2i"]
+[ext_resource type="Texture2D" path="res://assets/textures/boards.png" id="1_7ol2i"]
+[ext_resource type="Texture2D" path="res://assets/textures/boards_n.png" id="2_hfods"]
+[ext_resource type="Texture2D" path="res://assets/textures/boards_r.png" id="3_g0nv4"]
 
 [resource]
 vertex_color_use_as_albedo = true
-albedo_texture = ExtResource("1_32wm0")
-roughness = 0.85
+albedo_texture = ExtResource("1_7ol2i")
+roughness_texture = ExtResource("3_g0nv4")
 normal_enabled = true
-normal_scale = 0.8
-normal_texture = ExtResource("2_7ol2i")
+normal_scale = 0.9
+normal_texture = ExtResource("2_hfods")
 texture_filter = 5

@@ -2,6 +2,8 @@ class_name NightView
 extends Node3D
 ## Plays a night: reads the keys and mouse, runs or follows the rules, and moves everything you see and hear.
 
+signal caught                      # Dad got me
+
 var sim: Sim
 var room: Room
 var hud: Hud
@@ -30,6 +32,12 @@ var _hand: Node3D
 var _duck := 0.0
 var _lights := 1.0
 var _voice := AudioStreamPlayer3D.new()
+var _breath := AudioStreamPlayer3D.new()
+var _creak_t := 6.0
+var _dip := 0.0
+var _dip_t := 12.0
+var _hour := 0
+var fear := 0.0                    # 0..1, how close he is: closes in the edges of the picture
 
 
 func _init(r: Room, h: Hud) -> void:
@@ -61,6 +69,11 @@ func _ready() -> void:
 	_voice.unit_size = 8.0
 	_voice.max_distance = 40.0
 	add_child(_voice)
+	_breath.stream = Sounds.loop("breath")
+	_breath.unit_size = 2.4
+	_breath.max_distance = 9.0
+	_breath.position = Vector3(0, 1.7, -0.1)
+	dad.add_child(_breath)
 	for t in sim.toys:
 		var n := Figure.alien()
 		n.visible = false
@@ -73,11 +86,8 @@ func _ready() -> void:
 	held.position = Vector3(0, 0.035, -0.01)
 	held.name = "alien"
 	_hand.add_child(held)
-	var b := MapBuilder.new()
 	var i := maxi(0, Net.my_slot())
-	b.limb("cloth", Vector3(0.1, -0.3, 0.3), Vector3(0.03, -0.09, 0.05), 0.05, Color(Figure.PJ[i % 8]))
-	b.egg("matte", Vector3(0.09, 0.08, 0.11), Color(Figure.SKIN[i % 8]), Vector3(0.0, -0.045, 0.01))
-	b.finish(_hand, false)
+	figures[0]._mesh(_hand, "hold", Vector3.ZERO, {skin = Color(Figure.SKIN[i % 8]), pajama = Color(Figure.PJ[i % 8]).lerp(Color("#55504a"), 0.45)}).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	camera.add_child(_hand)
 	Net.roster_changed.connect(_roster)
 	_roster()
@@ -224,9 +234,11 @@ func _listen() -> void:
 			if k.state == Sim.COWARD:
 				_ui("chicken")
 			elif k.state == Sim.BUSTED:
-				_ui("busted")
 				if k == m:
 					_shake = 1.0
+					caught.emit()
+				else:
+					_sound("scream%d" % (i % 2 + 1), Vector3(k.pos.x, 1, k.pos.y), 4.0)
 
 
 func _draw_people(dt: float) -> void:
@@ -244,6 +256,7 @@ func _draw_people(dt: float) -> void:
 		dad.pose(Vector3(sim.dad.pos.x, sim.dad.y, sim.dad.pos.y), sim.dad.yaw, dt)
 		var turn := angle_difference(sim.dad.yaw, sim.dad.beam)
 		dad.arms[1].rotation.y = turn
+		dad.beam.visible = not room.env.volumetric_fog_enabled
 		dad.head.rotation.y = clampf(turn, -0.9, 0.9)
 		var from := sim.torch_at()
 		dad.torch.global_transform = Transform3D(Basis.looking_at(Sim.torch_dir(sim.dad.beam)), from)
@@ -315,7 +328,7 @@ func _draw_camera(dt: float) -> void:
 		eye.y = clampf(eye.y, 0.2, Room.H - 0.12)
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.025
 	camera.transform = Transform3D(turn, eye + jolt)
-	camera.fov = Settings.data.fov
+	camera.fov = Settings.data.fov - fear * 6.0
 	var held := _hand.get_node("alien") as Node3D
 	_hand.visible = mine and not third and k.state == Sim.IN
 	held.visible = k.toys > 0
@@ -335,26 +348,34 @@ func _draw_mood(dt: float) -> void:
 	room.lamp.rotation.x = sin(Time.get_ticks_msec() / 170.0) * (0.02 + _shake * 0.35)
 	room.lamp.rotation.z = sin(Time.get_ticks_msec() / 230.0) * (0.02 + _shake * 0.25)
 	var k := viewed()
+	var near := 0.0
 	if sim.phase == Sim.HUNT and k.state == Sim.IN and sim.dad.y < 1.5:
 		var d := k.pos.distance_to(sim.dad.pos)
+		near = smoothstep(5.5, 1.2, d)
 		_heart_t -= dt
 		if d < 5.0 and _heart_t <= 0.0:
 			_heart_t = 0.55 + d * 0.12
 			_ui("heart")
-	# the lights flicker as he wakes, and go out when he comes down
+	fear = move_toward(fear, near, dt * 0.8)
+	if dad.visible != _breath.playing:
+		_breath.playing = dad.visible
+	_haunt(dt)
+	# the lights sag as he wakes, and go out when he comes down
 	var want := 1.0
 	if sim.phase == Sim.WARN:
-		want = 0.35 + 0.65 * float(fposmod(Time.get_ticks_msec() / 1000.0 * 5.3, 1.0) > 0.4)
+		want = 0.35 + 0.4 * absf(sin(Time.get_ticks_msec() / 1000.0 * 4.5)) # slow enough not to strobe
 	elif sim.phase == Sim.HUNT:
 		want = 0.0
-	_lights = move_toward(_lights, want, dt * 9.0)
+	else:
+		want = 1.0 - _dip
+	_lights = move_toward(_lights, want, dt * 5.0)
 	room.set_power(_lights)
 	# the sky warms up in the last hour
 	var dawn := smoothstep(0.86, 1.0, sim.clock / Sim.NIGHT)
-	room.env.ambient_light_color = Color("#7d92cc").lerp(Color("#ffb99a"), dawn)
-	room.env.ambient_light_energy = lerpf(0.03, 0.24, _lights) + dawn * 0.3
+	room.env.ambient_light_color = Color("#6f86a8").lerp(Color("#ffb99a"), dawn)
+	room.env.ambient_light_energy = lerpf(0.075, 0.26, _lights) + dawn * 0.3
 	room.moon.light_color = Color("#8fb0ff").lerp(Color("#ffb27a"), dawn)
-	room.moon.light_energy = lerpf(0.1, 0.35, _lights) + dawn * 0.9
+	room.moon.light_energy = lerpf(0.25, 0.4, _lights) + dawn * 0.9
 
 
 func _update_hud() -> void:
@@ -387,6 +408,32 @@ func board() -> Array:
 	return list.map(func(k): return [sim.who(k.i), k.hits, "Still up" if k.state == Sim.IN else ("Caught, " if k.state == Sim.BUSTED else "Coward, ") + sim.time_text(k.end_clock), k == me()])
 
 
+## The house making noises, the power dipping, and the clock striking.
+func _haunt(dt: float) -> void:
+	var quiet := sim.phase == Sim.PLAY
+	_creak_t -= dt
+	if _creak_t <= 0.0:
+		_creak_t = randf_range(5.0, 13.0) * (0.6 if sim.noise > sim.limit * 0.5 else 1.0)
+		var at := Vector3(randf_range(-6, 6), Room.UP, randf_range(-5, 5))
+		if quiet and sim.visit > 0 and randf() < 0.3:
+			_sound("whisper", Vector3(at.x, 1.4, at.z), -5.0)
+		elif quiet and randf() < 0.3: # somebody turning over upstairs
+			for i in 2 + randi() % 2:
+				_sound("stomp", at + Vector3(i * 0.5, 0, 0), -7.0, 0.55 * i)
+		else:
+			_sound("creak%d" % (randi() % 3 + 1), at, 1.0 if quiet else -3.0)
+	_dip_t -= dt
+	if quiet and _dip_t <= 0.0:
+		_dip_t = randf_range(18.0, 40.0)
+		_dip = 0.75
+		_sound("buzz", Vector3(0, 2.8, 0), -6.0)
+	_dip = maxf(0.0, _dip - dt * 0.5)
+	var hour := int(sim.clock / Sim.NIGHT * 6.0)
+	if hour > _hour and hour < 6:
+		_sound("chime", Vector3(5, 1.6, -4.5), 2.0)
+	_hour = hour
+
+
 # ---- effects ----
 
 func _ui(sound: String) -> void:
@@ -397,16 +444,20 @@ func _ui(sound: String) -> void:
 	p.play()
 
 
-func _sound(sound: String, at: Vector3, loud: float) -> void:
+func _sound(sound: String, at: Vector3, loud: float, wait := 0.0) -> void:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = load("res://assets/sounds/%s.wav" % sound)
 	p.volume_db = loud
 	p.unit_size = 5.0
+	p.pitch_scale = randf_range(0.93, 1.07)
 	p.max_distance = 30.0
 	p.finished.connect(p.queue_free)
 	add_child(p)
 	p.position = at
-	p.play()
+	if wait > 0.0:
+		get_tree().create_timer(wait, false).timeout.connect(p.play)
+	else:
+		p.play()
 
 
 func _dust(at: Vector3) -> void:

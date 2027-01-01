@@ -6,11 +6,12 @@ signal resume_pressed
 signal leave_match_pressed
 
 ## Shown on the main menu. tools/publish.sh fills this in.
-const NEWS := "Darker nights. Your nerve runs out faster, and Dad wakes up sooner."
-const INK := Color("#12102a")
-const PAPER := Color("#f4f0e4")
-const GREEN := Color("#7be04f")
-const LAMP := Color("#ffb45a")
+const NEWS := "Much scarier. New realistic look, a new Dad, a thunderstorm, and something waiting when he catches you."
+const INK := Color("#0b0a0c")
+const PAPER := Color("#d9d2c0")
+const GREEN := Color("#9fd07a")
+const BLOOD := Color("#7c1519")
+const LAMP := Color("#d98a4a")
 
 var screen := ""
 var _box: VBoxContainer        # the current screen's column
@@ -42,7 +43,7 @@ func _make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = load("res://assets/fonts/body.woff2")
 	t.default_font_size = 22
-	var flat := func(c: Color, pad := 12, r := 8) -> StyleBoxFlat:
+	var flat := func(c: Color, pad := 12, r := 2) -> StyleBoxFlat:
 		var s := StyleBoxFlat.new()
 		s.bg_color = c
 		s.set_corner_radius_all(r)
@@ -50,11 +51,11 @@ func _make_theme() -> Theme:
 		s.content_margin_left = pad * 1.6
 		s.content_margin_right = pad * 1.6
 		return s
-	var side: StyleBoxFlat = flat.call(Color(INK, 0.93), 28, 0)
+	var side: StyleBoxFlat = flat.call(Color(INK, 0.86), 28, 0)
 	side.content_margin_left = 48
 	side.content_margin_right = 48
 	t.set_stylebox("panel", "PanelContainer", side)
-	for v in [["Button", Color("#2b2756"), Color("#3a3573"), PAPER], ["Main", GREEN, Color("#95ee6c"), Color("#0f2208")], ["Chosen", PAPER, PAPER, INK]]:
+	for v in [["Button", Color("#221e20"), Color("#352c2e"), PAPER], ["Main", BLOOD, Color("#a01d22"), Color("#f2e6d4")], ["Chosen", PAPER, PAPER, INK]]:
 		if v[0] != "Button":
 			t.set_type_variation(v[0], "Button")
 		t.set_stylebox("normal", v[0], flat.call(v[1]))
@@ -70,8 +71,8 @@ func _make_theme() -> Theme:
 			t.set_color(c, v[0], v[3])
 		t.set_color("font_disabled_color", v[0], Color(v[3], 0.55))
 		t.set_font("font", v[0], load("res://assets/fonts/bold.woff2"))
-	t.set_stylebox("normal", "LineEdit", flat.call(Color("#0a0819")))
-	var focus: StyleBoxFlat = flat.call(Color("#0a0819"))
+	t.set_stylebox("normal", "LineEdit", flat.call(Color("#050405")))
+	var focus: StyleBoxFlat = flat.call(Color("#050405"))
 	focus.set_border_width_all(2)
 	focus.border_color = Color("#ffb45a")
 	t.set_stylebox("focus", "LineEdit", focus)
@@ -80,13 +81,13 @@ func _make_theme() -> Theme:
 	t.set_constant("separation", "HBoxContainer", 10)
 	t.set_type_variation("Title", "Label")
 	t.set_font("font", "Title", load("res://assets/fonts/title.woff2"))
-	t.set_font_size("font_size", "Title", 70)
-	t.set_constant("line_spacing", "Title", -14)
+	t.set_font_size("font_size", "Title", 92)
+	t.set_constant("line_spacing", "Title", -30)
 	t.set_type_variation("Heading", "Label")
 	t.set_font("font", "Heading", load("res://assets/fonts/title.woff2"))
-	t.set_font_size("font_size", "Heading", 40)
+	t.set_font_size("font_size", "Heading", 60)
 	t.set_type_variation("Quiet", "Label")
-	t.set_color("font_color", "Quiet", Color("#aaa6d6"))
+	t.set_color("font_color", "Quiet", Color("#a09689"))
 	t.set_font_size("font_size", "Quiet", 19)
 	return t
 
@@ -359,6 +360,10 @@ func _settings_rows() -> void:
 	_label("Graphics")
 	_choices([[0, "Fast"], [1, "Balanced"], [2, "Best"]], Settings.data.quality, func(v: int):
 		Settings.put("quality", v)
+		open(screen))
+	_label("Jump scares and lightning")
+	_choices([[true, "On"], [false, "Off"]], Settings.data.scares, func(v: bool):
+		Settings.put("scares", v)
 		open(screen))
 	_label("View")
 	_view_choice()

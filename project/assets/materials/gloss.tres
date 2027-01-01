@@ -2,4 +2,4 @@
 
 [resource]
 vertex_color_use_as_albedo = true
-roughness = 0.2
+roughness = 0.28

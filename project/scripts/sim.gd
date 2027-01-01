@@ -74,8 +74,8 @@ class Father:
 	var net_yaw := 0.0
 	var net_beam := 0.0
 
-const LINES := ["", "WHAT is that NOISE?!", "I JUST got to sleep!", "That's IT. I'm coming down there!", "Don't make me come down there AGAIN!", "Do you kids know what TIME it is?!",
-	"I know you're in here...", "Who threw that?", "Hmm. Nobody.", "GOTCHA!", "I SEE YOU!", "What was that?!", "There's something on my HEAD!", "Must've been the pipes.", "Go. To. SLEEP.", "Next time I'm taking the TV!"]
+const LINES := ["", "I can hear you down there.", "You woke me up.", "I'm coming downstairs.", "I told you to be quiet.", "You should all be asleep.",
+	"Come out, little ones...", "Which one of you threw that?", "I can hear you breathing.", "GOT YOU.", "I SEE YOU.", "What was that?", "Something is on me.", "Nobody here...", "Go. To. Sleep.", "I'll be back."]
 
 var room: Room
 var kids: Array[Kid] = []

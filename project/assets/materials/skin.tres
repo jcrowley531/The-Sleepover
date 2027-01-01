@@ -1,0 +1,20 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/skin.png" id="1_j1vvk"]
+[ext_resource type="Texture2D" path="res://assets/textures/skin_n.png" id="2_yjefc"]
+[ext_resource type="Texture2D" path="res://assets/textures/skin_r.png" id="3_f7xtr"]
+
+[resource]
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_j1vvk")
+metallic_specular = 0.45
+roughness_texture = ExtResource("3_f7xtr")
+normal_enabled = true
+normal_texture = ExtResource("2_yjefc")
+subsurf_scatter_enabled = true
+subsurf_scatter_strength = 0.2
+subsurf_scatter_skin_mode = true
+uv1_scale = Vector3(8.333334, 8.333334, 8.333334)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+texture_filter = 5

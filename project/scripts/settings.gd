@@ -4,7 +4,7 @@ extends Node
 signal changed
 
 const FILE := "user://settings.cfg"
-var data := {name = "", address = "", mouse = 1.0, volume = 0.8, fov = 80.0, quality = 1, fullscreen = true, third = false, fill = true}
+var data := {name = "", address = "", mouse = 1.0, volume = 0.8, fov = 80.0, quality = 1, fullscreen = true, third = false, fill = true, scares = true}
 
 
 func _enter_tree() -> void:

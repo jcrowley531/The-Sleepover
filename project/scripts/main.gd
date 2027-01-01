@@ -6,8 +6,13 @@ var menu := Menu.new()
 var hud := Hud.new()
 var night: NightView
 var backdrop := Camera3D.new()
+var scare := Scare.new()
+var film := ShaderMaterial.new()
+var _visitor := Figure.father()     # stands in the dark behind the menu
+var _was_flash := 0.0
 var _spin := 0.0
-var _crickets := AudioStreamPlayer.new()
+var _crickets := AudioStreamPlayer.new() # rain, really
+var _drone := AudioStreamPlayer.new()
 var _show: Array[Node3D] = []      # aliens on the ceiling behind the menu
 
 
@@ -15,6 +20,17 @@ func _ready() -> void:
 	add_child(room)
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	var picture := ColorRect.new()
+	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	film.shader = load("res://shaders/film.gdshader")
+	picture.material = film
+	layer.add_child(picture)
+	add_child(scare)
+	_visitor.torch.queue_free()
+	_visitor.torch = null
+	_visitor.arms[1].get_child(0).visible = false
+	add_child(_visitor)
 	hud.visible = false
 	layer.add_child(hud)
 	layer.add_child(menu)
@@ -27,12 +43,12 @@ func _ready() -> void:
 		a.scale = Vector3.ONE * 1.6
 		add_child(a)
 		_show.append(a)
-	var wav: AudioStreamWAV = load("res://assets/sounds/night.wav")
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = wav.data.size() / 2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else int(wav.get_length() * wav.mix_rate)
-	_crickets.stream = wav
+	_crickets.stream = Sounds.loop("rain")
 	add_child(_crickets)
 	_crickets.play()
+	_drone.stream = Sounds.loop("drone")
+	add_child(_drone)
+	_drone.play()
 	Net.fill = Settings.data.fill
 	if Settings.data.name != "":
 		Net.me.name = Net.clean_name(Settings.data.name)
@@ -44,6 +60,7 @@ func _ready() -> void:
 	menu.resume_pressed.connect(_pause.bind(false))
 	menu.leave_match_pressed.connect(func(): Net.leave(""))
 	Updater.progress.connect(func(text: String): menu.open("wait", text))
+	_place_visitor()
 	menu.open("wait", "")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -52,10 +69,30 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
-	if not night:
-		_spin += dt * 0.16
-		backdrop.position = Vector3(-0.4 + sin(_spin) * 0.8, 1.35, 4.4)
-		backdrop.look_at(Vector3(-1.9 + sin(_spin) * 0.3, 1.75 + sin(_spin * 0.7) * 0.15, -2.0))
+	var hunt := night != null and night.sim.phase == Sim.HUNT
+	film.set_shader_parameter("fear", night.fear if night else 0.15)
+	_drone.volume_db = move_toward(_drone.volume_db, (-5.0 + night.fear * 6.0) if hunt else -15.0, dt * 9.0)
+	_visitor.visible = night == null
+	if night:
+		return
+	_spin += dt * 0.11
+	backdrop.position = Vector3(-0.4 + sin(_spin) * 0.8, 1.35, 4.4)
+	backdrop.look_at(Vector3(-1.9 + sin(_spin) * 0.3, 1.55 + sin(_spin * 0.7) * 0.1, -2.0))
+	room.set_power(0.32 + 0.1 * sin(Time.get_ticks_msec() / 900.0) * sin(Time.get_ticks_msec() / 370.0))
+	if _was_flash > 0.25 and room.flash <= 0.25: # he has moved each time the lightning fades
+		_place_visitor()
+	_was_flash = room.flash
+
+
+var _spot := 0
+func _place_visitor() -> void:
+	var at: Vector3 = [Vector3(0.9, 0, -4.4), Vector3(3.3, 0, -2.2), Vector3(1.5, 0, -0.9), Vector3(-0.2, 0, -3.2)][_spot % 4]
+	_spot += 1
+	var to := Vector3(-0.4, 0, 4.4) - at
+	_visitor.pose(at, atan2(-to.x, -to.z), 0.016)
+	for k in 2:
+		_visitor.arms[k].rotation = Vector3(0.05, 0, -0.06 if k == 0 else 0.06)
+	_visitor.head.rotation = Vector3(0.12, 0, 0.28)
 
 
 func _begin() -> void:
@@ -64,6 +101,7 @@ func _begin() -> void:
 		a.visible = false
 	night = NightView.new(room, hud)
 	add_child(night)
+	night.caught.connect(scare.play)
 	menu.close()
 	hud.clear()
 	hud.visible = true
@@ -78,8 +116,8 @@ func _clear_night() -> void:
 	for a in _show:
 		a.visible = true
 	room.set_power(1.0)
-	room.env.ambient_light_color = Color("#7d92cc")
-	room.env.ambient_light_energy = 0.24
+	room.env.ambient_light_color = Color("#6f86a8")
+	room.env.ambient_light_energy = 0.09
 	room.moon.light_color = Color("#8fb0ff")
 	room.moon.light_energy = 0.35
 	backdrop.make_current()
@@ -89,6 +127,11 @@ func _clear_night() -> void:
 func _ended(won: bool) -> void:
 	if not night:
 		return
+	night._listen() # anything that happened on the last step, such as Dad getting me
+	if scare.playing:
+		await scare.done
+		if not night:
+			return
 	var k := night.me()
 	var title := "You survived the night!"
 	if k and k.state == Sim.COWARD:
@@ -144,7 +187,7 @@ func _notification(what: int) -> void:
 func _apply_settings() -> void:
 	var s: Dictionary = Settings.data
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, s.volume)))
-	_crickets.volume_db = -10.0
+	_crickets.volume_db = -14.0
 	if DisplayServer.get_name() != "headless":
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if s.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
@@ -158,3 +201,5 @@ func _apply_settings() -> void:
 	room.env.ssao_enabled = q > 0
 	room.env.glow_enabled = q > 0
 	room.env.ssil_enabled = q == 2
+	room.env.ssr_enabled = q == 2
+	room.env.volumetric_fog_enabled = q > 0

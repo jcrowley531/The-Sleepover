@@ -2,10 +2,10 @@ class_name Hud
 extends Control
 ## The clock, Dad's temper, your nerve and messages, drawn on top of the night.
 
-const GREEN := Color("#7be04f")
-const LAMP := Color("#ffb45a")
-const RED := Color("#ff5a4a")
-const DARK := Color(0.07, 0.06, 0.15, 0.8)
+const GREEN := Color("#86b866")
+const LAMP := Color("#d08a4a")
+const RED := Color("#b8272a")
+const DARK := Color(0.03, 0.025, 0.03, 0.75)
 
 var title_font: Font = load("res://assets/fonts/title.woff2")
 var font: Font = load("res://assets/fonts/bold.woff2")
@@ -46,7 +46,7 @@ func say(text: String) -> void:
 
 func _text(f: Font, at: Vector2, s: String, px: int, c: Color, align := 0) -> void: # align: 0 left, 1 centre, 2 right
 	at.x -= f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * align / 2.0
-	draw_string_outline(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, maxi(4, px / 5), Color(0.04, 0.03, 0.1, 0.8 * c.a))
+	draw_string_outline(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, maxi(4, px / 5), Color(0.01, 0.01, 0.01, 0.8 * c.a))
 	draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, c)
 
 
@@ -82,11 +82,11 @@ func _draw() -> void:
 		draw_circle(mid, 3.5, Color(0, 0, 0, 0.5), true, -1, true)
 		draw_circle(mid, 2.2, Color.WHITE, true, -1, true)
 	# the night, from midnight to sunrise
-	_text(title_font, Vector2(mid.x, 50), time, 38, Color("#f4f0d8"), 1)
+	_text(title_font, Vector2(mid.x, 50), time, 58, Color("#f4f0d8"), 1)
 	var line := Rect2(mid.x - 170, 66, 340, 8)
-	_bar(line, progress, Color("#8fa6ff").lerp(LAMP, progress))
+	_bar(line, progress, Color("#77818f").lerp(LAMP, progress))
 	draw_circle(Vector2(line.position.x - 18, 70), 9, Color("#f4f0d8"), true, -1, true)
-	draw_circle(Vector2(line.position.x - 14, 67), 8, Color("#1a1838"), true, -1, true)
+	draw_circle(Vector2(line.position.x - 14, 67), 8, Color("#0c0b0d"), true, -1, true)
 	draw_circle(Vector2(line.end.x + 18, 70), 8, LAMP, true, -1, true)
 	# Dad's temper
 	var pulse := 0.5 + 0.5 * sin(now / 110.0)
@@ -101,14 +101,12 @@ func _draw() -> void:
 		for i in Sim.TOYS:
 			_draw_alien(Vector2(46 + i * 44, low - 10), 13, GREEN if i < toys else Color(1, 1, 1, 0.16))
 	if nerve < 0.3 and playing and not awake:
-		_text(title_font, Vector2(mid.x, size.y * 0.3), "Stick an alien, or you're a coward!", 34, RED.lerp(LAMP, pulse), 1)
+		_text(title_font, Vector2(mid.x, size.y * 0.3), "Stick an alien, or you're a coward!", 52, RED.lerp(LAMP, pulse), 1)
 	if not board.is_empty():
 		_draw_board()
 		return
 	if now - _said_at < 2600:
-		var w := font.get_string_size("Dad: " + _said, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-		_panel(Rect2(mid.x - w / 2 - 20, size.y - 196, w + 40, 48), DARK)
-		_text(font, Vector2(mid.x, size.y - 163), "Dad: " + _said, 28, Color("#ffd9c9"), 1)
+		_text(title_font, Vector2(mid.x, size.y - 158), _said, 54, Color("#d8b9a8"), 1)
 	if tip != "":
 		var w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
 		_panel(Rect2(mid.x - w / 2 - 16, size.y - 126, w + 32, 40), DARK)
@@ -121,9 +119,9 @@ func _draw() -> void:
 func _draw_board() -> void:
 	var tall := 76.0 + board.size() * 46.0
 	var r := Rect2(size.x / 2 - 380, size.y / 2 - tall / 2, 760, tall)
-	_panel(r, Color(0.09, 0.08, 0.2, 0.95), 14)
+	_panel(r, Color(0.04, 0.035, 0.04, 0.95), 14)
 	for c in [[24, "Kid", 0], [400, "Aliens stuck", 1], [540, "Night so far", 0]]:
-		_text(font, r.position + Vector2(c[0], 40), c[1], 19, Color("#a9a6d3"), c[2])
+		_text(font, r.position + Vector2(c[0], 40), c[1], 19, Color("#a09689"), c[2])
 	for i in board.size():
 		var b: Array = board[i]
 		var y: float = r.position.y + 58 + i * 46
@@ -131,5 +129,5 @@ func _draw_board() -> void:
 			_panel(Rect2(r.position.x + 10, y, 740, 40), Color(1, 1, 1, 0.12), 8)
 		var ink := (GREEN if b[3] else Color.WHITE) * (Color.WHITE if b[2] == "Still up" else Color(1, 1, 1, 0.55))
 		_text(font, Vector2(r.position.x + 24, y + 28), b[0] + (" (you)" if b[3] else ""), 24, ink)
-		_text(title_font, Vector2(r.position.x + 400, y + 29), str(b[1]), 26, ink, 1)
+		_text(title_font, Vector2(r.position.x + 400, y + 29), str(b[1]), 36, ink, 1)
 		_text(font, Vector2(r.position.x + 540, y + 28), b[2], 22, ink)

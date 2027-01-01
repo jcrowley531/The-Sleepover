@@ -1,5 +1,14 @@
 [gd_resource type="StandardMaterial3D" format=3]
 
+[ext_resource type="Texture2D" path="res://assets/textures/matte.png" id="1_jap71"]
+[ext_resource type="Texture2D" path="res://assets/textures/matte_n.png" id="2_onfnt"]
+[ext_resource type="Texture2D" path="res://assets/textures/matte_r.png" id="3_yseux"]
+
 [resource]
 vertex_color_use_as_albedo = true
-roughness = 0.75
+albedo_texture = ExtResource("1_jap71")
+roughness_texture = ExtResource("3_yseux")
+normal_enabled = true
+normal_scale = 0.5
+normal_texture = ExtResource("2_onfnt")
+texture_filter = 5

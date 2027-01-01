@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/carpet.png" id="1_y1x40"]
+[ext_resource type="Texture2D" path="res://assets/textures/carpet_n.png" id="2_j6pjd"]
+[ext_resource type="Texture2D" path="res://assets/textures/carpet_r.png" id="3_d377d"]
+
+[resource]
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_y1x40")
+roughness_texture = ExtResource("3_d377d")
+normal_enabled = true
+normal_scale = 1.3
+normal_texture = ExtResource("2_j6pjd")
+texture_filter = 5

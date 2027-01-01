@@ -36,11 +36,15 @@ var power := 1.0                   # 1 = lights on, 0 = off
 var _outside := MapBuilder.new()   # moon and stars, which stay lit
 var _lamps: Array = []             # [light, its full brightness]
 var _glow: StandardMaterial3D
+var _sky: StandardMaterial3D
+var _storm := SpotLight3D.new()
+var _thunder := AudioStreamPlayer.new()
 var _body := StaticBody3D.new()
 
 
 func _ready() -> void:
 	add_child(_body)
+	b.fade = 1.0
 	_shell()
 	_stairs()
 	_furniture()
@@ -55,7 +59,22 @@ func _ready() -> void:
 		for k in m.mesh.get_surface_count():
 			if m.mesh.surface_get_material(k) == load("res://assets/materials/glow.tres"):
 				m.set_surface_override_material(k, _glow)
-	_outside.finish(self, false)
+	_sky = _glow.duplicate()
+	var pane := Node3D.new()
+	add_child(pane)
+	_outside.finish(pane, false)
+	for m in pane.get_children():
+		m.material_override = _sky
+	_storm.light_color = Color("#c9dcff") # lightning comes in through both windows
+	_storm.position = Vector3(0.9, 3.4, 9.5)
+	_storm.rotation_degrees = Vector3(-16, 0, 0)
+	_storm.spot_range = 22.0
+	_storm.spot_angle = 34.0
+	_storm.spot_attenuation = 0.4
+	_storm.shadow_enabled = true
+	_storm.light_volumetric_fog_energy = 2.0
+	add_child(_storm)
+	add_child(_thunder)
 	set_power(1.0)
 	_routes()
 
@@ -201,9 +220,20 @@ static func stair_y(z: float) -> float:
 
 # ---- building it ----
 
-const TRIM := Color("#e9e2d2")
-const WALL := Color("#7f93a8")
+const TRIM := Color("#cfc5b0")
+const WALL := Color("#8b9484")
 const OAK := Color("#8a5c38")
+
+func _sculpt(name: String, at: Vector3, yaw := 0.0, size := Vector3.ONE, color := Color.WHITE) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = load("res://assets/models/%s.res" % name)
+	m.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)) * Basis.from_scale(size), at)
+	if color != Color.WHITE:
+		var mat: StandardMaterial3D = m.mesh.surface_get_material(0).duplicate()
+		mat.albedo_color = b._tint(color)
+		m.material_override = mat
+	add_child(m)
+
 
 func _model(name: String, x: float, z: float, yaw: float) -> void:
 	var m := MeshInstance3D.new()
@@ -215,8 +245,8 @@ func _model(name: String, x: float, z: float, yaw: float) -> void:
 func _shell() -> void:
 	b.cube("floor", -X, X, -Z, Z, -0.1, 0.0, Color("#a9764a"))
 	# ceiling, with the opening for the stairs
-	b.cube("plaster", -X, HOLE[0], -Z, Z, H, UP, Color("#d9d5cb"))
-	b.cube("plaster", HOLE[0], X, HOLE[3], Z, H, UP, Color("#d9d5cb"))
+	b.cube("plaster", -X, HOLE[0], -Z, Z, H, UP, Color("#b9b4a6"))
+	b.cube("plaster", HOLE[0], X, HOLE[3], Z, H, UP, Color("#b9b4a6"))
 	b.cube("matte", HOLE[0] - 0.06, HOLE[0], -Z, HOLE[3] + 0.06, H - 0.12, UP + 0.02, TRIM)
 	b.cube("matte", HOLE[0], X, HOLE[3], HOLE[3] + 0.06, H - 0.12, UP + 0.02, TRIM)
 	# the upstairs hall you can glimpse through the opening
@@ -229,17 +259,17 @@ func _shell() -> void:
 	b.cube("wood", 5.0, 5.9, -9.0, -8.94, UP, UP + 2.1, Color("#6a4727"))
 	# walls. The window wall has two openings
 	for s in [-1.0, 1.0]:
-		b.cube("plaster", minf(s * X, s * (X + 0.2)), maxf(s * X, s * (X + 0.2)), -Z, Z, 0.0, H, WALL)
-		b.cube("wood", minf(s * (X - 0.03), s * X), maxf(s * (X - 0.03), s * X), -Z, Z, 0.0, 0.9, TRIM)
+		b.cube("wallpaper", minf(s * X, s * (X + 0.2)), maxf(s * X, s * (X + 0.2)), -Z, Z, 0.0, H, WALL)
+		b.cube("siding", minf(s * (X - 0.03), s * X), maxf(s * (X - 0.03), s * X), -Z, Z, 0.0, 0.9, TRIM)
 		b.cube("matte", minf(s * (X - 0.06), s * X), maxf(s * (X - 0.06), s * X), -Z, Z, 0.9, 0.97, TRIM)
-	b.cube("plaster", -X, X, -Z - 0.2, -Z, 0.0, H, WALL)
-	b.cube("wood", -X, HOLE[0], -Z, -Z + 0.03, 0.0, 0.9, TRIM)
+	b.cube("wallpaper", -X, X, -Z - 0.2, -Z, 0.0, H, WALL)
+	b.cube("siding", -X, HOLE[0], -Z, -Z + 0.03, 0.0, 0.9, TRIM)
 	b.cube("matte", -X, HOLE[0], -Z, -Z + 0.06, 0.9, 0.97, TRIM)
 	var from := -X
 	for c in [-0.6, 2.4]:
-		b.cube("plaster", from, c - 0.9, Z, Z + 0.2, 0.0, H, WALL)
-		b.cube("plaster", c - 0.9, c + 0.9, Z, Z + 0.2, 0.0, 0.8, WALL)
-		b.cube("plaster", c - 0.9, c + 0.9, Z, Z + 0.2, 2.35, H, WALL)
+		b.cube("wallpaper", from, c - 0.9, Z, Z + 0.2, 0.0, H, WALL)
+		b.cube("wallpaper", c - 0.9, c + 0.9, Z, Z + 0.2, 0.0, 0.8, WALL)
+		b.cube("wallpaper", c - 0.9, c + 0.9, Z, Z + 0.2, 2.35, H, WALL)
 		b.cube("glass", c - 0.9, c + 0.9, Z + 0.12, Z + 0.14, 0.8, 2.35, Color("#1c2c50"))
 		_outside.cube("glow", c - 0.86, c + 0.86, Z + 0.1, Z + 0.115, 0.84, 2.31, Color("#141f3d"))
 		for q in [c - 0.9, c, c + 0.9]:
@@ -248,11 +278,11 @@ func _shell() -> void:
 			b.cube("matte", c - 0.95, c + 0.95, Z + 0.02, Z + 0.1, y - 0.035, y + 0.035, TRIM)
 		b.cube("matte", c - 1.0, c + 1.0, Z - 0.1, Z + 0.05, 0.74, 0.8, TRIM)
 		from = c + 0.9
-	b.cube("plaster", from, X, Z, Z + 0.2, 0.0, H, WALL)
+	b.cube("wallpaper", from, X, Z, Z + 0.2, 0.0, H, WALL)
 	_outside.egg("glow", Vector3(0.34, 0.34, 0.01), Color("#f4f0d8"), Vector3(2.75, 1.98, Z + 0.09)) # the moon
 	for k in 9:
 		_outside.cube("glow", -1.4 + k * 0.19, -1.385 + k * 0.19, Z + 0.09, Z + 0.1, 1.2 + fposmod(k * 0.37, 1.0), 1.215 + fposmod(k * 0.37, 1.0), Color("#dfe6ff"))
-	b.cube("wood", -X, X, Z - 0.03, Z, 0.0, 0.74, TRIM)
+	b.cube("siding", -X, X, Z - 0.03, Z, 0.0, 0.74, TRIM)
 	# pictures
 	for p in [[-6.98, 2.9, "#e9c98a", "#3f6f7f"], [-6.98, -2.6, "#a9c7d6", "#4f7a4a"]]:
 		b.cube("wood", p[0], p[0] + 0.04, p[1] - 0.55, p[1] + 0.55, 1.35, 2.1, Color("#3a2a1c"))
@@ -274,9 +304,9 @@ func _stairs() -> void:
 	b.box("wood", Vector3(0.08, 0.07, 6.9), OAK, Vector3(5.62, UP / 2 + 0.95, (STAIR_LOW + STAIR_HIGH) / 2), Basis(Vector3.RIGHT, rise))
 	b.cube("wood", 5.54, 5.7, STAIR_LOW - 0.1, STAIR_LOW + 0.06, 0.0, 1.15, OAK)
 	b.egg("wood", Vector3(0.2, 0.2, 0.2), OAK, Vector3(5.62, 1.22, STAIR_LOW - 0.02))
-	b.cube("plaster", 5.58, 5.62, STAIR_HIGH - 0.3, -4.5, 0.0, H, WALL)
-	b.cube("plaster", 5.58, 5.62, -3.25, -1.5, 0.0, 1.4, WALL)
-	b.cube("plaster", 5.58, 5.62, -4.5, -3.25, 1.9, H, WALL)
+	b.cube("wallpaper", 5.58, 5.62, STAIR_HIGH - 0.3, -4.5, 0.0, H, WALL)
+	b.cube("wallpaper", 5.58, 5.62, -3.25, -1.5, 0.0, 1.4, WALL)
+	b.cube("wallpaper", 5.58, 5.62, -4.5, -3.25, 1.9, H, WALL)
 	# the cupboard under the stairs: open, dark and just big enough for a kid or two
 	for z in [-4.52, -3.27]:
 		b.cube("wood", 5.5, 5.66, z - 0.05, z + 0.05, 0.0, 1.95, TRIM)
@@ -292,10 +322,10 @@ func _stairs() -> void:
 
 
 func _furniture() -> void:
-	b.cube("cloth", -3.4, 2.2, -3.6, 0.4, 0.0, 0.014, Color("#34507a"))
-	b.cube("cloth", -3.15, 1.95, -3.35, 0.15, 0.0, 0.018, Color("#c9b48a"))
-	b.cube("cloth", -3.0, 1.8, -3.2, 0.0, 0.0, 0.022, Color("#34507a"))
-	_model("sofa", -0.6, 0.75, 0)
+	b.cube("carpet", -3.4, 2.2, -3.6, 0.4, 0.0, 0.014, Color("#5a2a2c"))
+	b.cube("carpet", -3.15, 1.95, -3.35, 0.15, 0.0, 0.018, Color("#c9b48a"))
+	b.cube("carpet", -3.0, 1.8, -3.2, 0.0, 0.0, 0.022, Color("#5a2a2c"))
+	_sculpt("sofa", Vector3(-0.6, 0, 0.75))
 	_solid(-2.1, 0.9, 0.15, 1.35, 0.0, 0.88)
 	_model("tv", -0.6, -5.05, -90)
 	_solid(-2.1, 0.9, -5.45, -4.65, 0.0, 1.1)
@@ -312,17 +342,7 @@ func _furniture() -> void:
 	for q in [[0.02, -1.7, "#3f7fc4"], [-0.4, -1.75, "#4fa36a"]]:
 		b.cylinder("gloss", 0.035, 0.035, 0.13, Color(q[2]), Vector3(q[0], 0.595, q[1]))
 	_solid(-1.4, 0.2, -1.95, -0.95, 0.4, 0.53)
-	# armchair, facing the TV at an angle
-	var chair := Color("#7a5a34")
-	b.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-90)), Vector3(-4.6, 0, -1.0))
-	b.cube("cloth", -0.55, 0.55, -0.5, 0.5, 0.08, 0.42, chair)
-	b.egg("cloth", Vector3(0.86, 0.24, 0.86), chair.lightened(0.1), Vector3(0, 0.46, -0.05))
-	b.cube("cloth", -0.55, 0.55, 0.28, 0.52, 0.3, 0.98, chair)
-	b.egg("cloth", Vector3(1.1, 0.24, 0.26), chair, Vector3(0, 0.98, 0.4))
-	for x in [-0.5, 0.5]:
-		b.cube("cloth", x - 0.1, x + 0.1, -0.5, 0.45, 0.1, 0.62, chair)
-		b.limb("cloth", Vector3(x, 0.62, -0.46), Vector3(x, 0.62, 0.4), 0.11, chair)
-	b.place = Transform3D.IDENTITY
+	_sculpt("armchair", Vector3(-4.6, 0, -1.0), -90)
 	_solid(-5.15, -4.05, -1.6, -0.45, 0.0, 0.95)
 	# bookcase and floor lamp
 	_model("books", -6.62, -2.6, 0)
@@ -332,8 +352,8 @@ func _furniture() -> void:
 	b.cylinder("glow", 0.27, 0.16, 0.3, Color("#d9a05a"), Vector3(-3.1, 1.65, -4.9))
 	_solid(-3.25, -2.95, -5.05, -4.75, 0.0, 1.6)
 	# things left on the floor
-	for q in [[2.2, -2.7, "#e0a02e"], [0.6, 2.9, "#d8504a"], [-3.6, 0.9, "#4fa36a"], [4.4, -1.5, "#3f7fc4"]]:
-		b.egg("cloth", Vector3(0.5, 0.12, 0.34), Color(q[2]), Vector3(q[0], 0.05, q[1]), Basis(Vector3.UP, q[0]))
+	for q in [[2.45, -2.45, 40], [0.5, 2.5, -20], [-3.6, 0.9, 75]]:
+		_sculpt("pillow", Vector3(q[0], 0.0, q[1]), q[2])
 	for k in 12:
 		b.box("gloss", Vector3(0.07, 0.05, 0.07), Color(BAG_COLOR[k % 8]), Vector3(-5.2 + fposmod(k * 0.43, 0.9), 0.025, 1.4 + fposmod(k * 0.71, 0.8)), Basis(Vector3.UP, k))
 
@@ -342,16 +362,16 @@ func _hideouts() -> void:
 	# blanket fort: a sheet over two chairs, with fairy lights
 	var sheet := Color("#c9a7d8")
 	b.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-38)), Vector3(-4.75, 0, 3.75))
+	_sculpt("tent", Vector3(-4.75, 0, 3.75), -38)
 	for s in [-1.0, 1.0]:
-		b.box("cloth", Vector3(1.5, 0.03, 2.2), sheet if s > 0 else Color("#e0c48a"), Vector3(s * 0.55, 0.72, 0.1), Basis(Vector3.FORWARD, s * 0.95))
 		_screen(Vector3(1.5, 0.05, 2.2), b.place * Transform3D(Basis(Vector3.FORWARD, s * 0.95), Vector3(s * 0.55, 0.72, 0.1)))
 	_screen(Vector3(1.5, 0.8, 0.06), b.place * Transform3D(Basis.IDENTITY, Vector3(0, 0.4, 1.18)))
-	b.gable("cloth", 1.02, 1.36, Color("#b592c6"), Vector3(0, 0.0, 1.18), 0.0)
+	b.gable("cloth", 1.0, 1.3, Color("#8a7f6c"), Vector3(0, 0.0, 1.12), 0.0)
 	b.limb("wood", Vector3(0, 1.36, -1.05), Vector3(0, 1.36, 1.2), 0.025, OAK)
-	b.egg("cloth", Vector3(1.5, 0.3, 1.5), Color("#5a78b0"), Vector3(0, 0.05, 0.2))
-	b.egg("cloth", Vector3(0.6, 0.24, 0.4), Color("#efe7d6"), Vector3(0.25, 0.25, 0.75))
+	_sculpt("pillow", b.place * Vector3(0.3, 0, 0.7), -20)
+	_sculpt("pillow", b.place * Vector3(-0.35, 0, 0.5), 30)
 	for k in 11:
-		b.ball("glow", 0.028, Color(["#ffd27a", "#ff9d8a", "#9ad8ff"][k % 3]), Vector3(-1.02 + k * 0.204, 1.36 - absf(k - 5) * 0.262 + 0.02, -1.02))
+		b.ball("glow", 0.028, Color(["#d9a050", "#c9803a"][k % 2]), Vector3(-1.0 + k * 0.2, 1.33 - absf(k - 5) * 0.262, -1.06))
 	b.place = Transform3D.IDENTITY
 	# toy chest with the lid propped open
 	b.cube("wood", -6.95, -6.1, 0.3, 1.5, 0.0, 0.62, Color("#3f7fc4"))
@@ -377,13 +397,11 @@ func _hideouts() -> void:
 	for c in [[-0.6, [-1.75, 0.55]], [2.4, [1.3, 3.55]]]:
 		b.limb("metal", Vector3(c[0] - 1.6, 2.55, 5.3), Vector3(c[0] + 1.6, 2.55, 5.3), 0.02, Color("#b08a4a"))
 		for q in c[1]:
-			for k in 7:
-				var a := (k - 3) * 0.125
-				b.limb("cloth", Vector3(q + a, 0.06, 5.26 - 0.03 * (k % 2)), Vector3(q + a * 0.8, 2.5, 5.28), 0.075, Color("#8f3b48") if k % 2 else Color("#a04653"))
+			_sculpt("drape", Vector3(q, 0.0, 5.27), 0, Vector3(0.95, 1.01, 1))
 	# a wall of couch cushions
 	for k in 3:
 		for y in 2:
-			b.egg("cloth", Vector3(0.84, 0.5, 0.42), Color("#5f74a8") if (k + y) % 2 else Color("#4a5f92"), Vector3(-2.2 + k * 0.72 + y * 0.1, 0.24 + y * 0.42, 3.15), Basis(Vector3.BACK, (k - 1) * 0.06))
+			_sculpt("cushion", Vector3(-2.2 + k * 0.72 + y * 0.1, 0.0 + y * 0.41, 3.15), (k - 1) * 4 + y * 6)
 	_solid(-2.55, -0.35, 2.95, 3.35, 0.0, 0.86)
 	# toy castle
 	var stone := Color("#9a94b8")
@@ -415,19 +433,18 @@ func _hideouts() -> void:
 	_solid(-4.8, -3.7, -4.4, -3.86, 0.0, 1.0)
 	# moving boxes
 	for q in [[4.0, -1.7, 0.95, 0.62, 0.0, 0.1], [4.05, -1.72, 0.7, 0.45, 0.62, 0.35], [3.35, -1.3, 0.6, 0.55, 0.0, -0.3]]:
-		b.box("matte", Vector3(q[2], q[3], q[2]), Color("#b98d5a"), Vector3(q[0], q[4] + q[3] / 2, q[1]), Basis(Vector3.UP, q[5]))
+		b.box("card", Vector3(q[2], q[3], q[2]), Color("#b98d5a"), Vector3(q[0], q[4] + q[3] / 2, q[1]), Basis(Vector3.UP, q[5]))
 		b.box("matte", Vector3(q[2] + 0.005, q[3] + 0.005, 0.07), Color("#d9c08a"), Vector3(q[0], q[4] + q[3] / 2, q[1]), Basis(Vector3.UP, q[5]))
 	_solid(3.45, 4.55, -2.25, -1.2, 0.0, 1.05)
 	# beanbags
 	for q in [[2.5, -4.7, 1.1, "#4fa36a"], [3.6, -4.75, 1.15, "#e0a02e"], [3.1, -4.05, 1.05, "#9a5fc0"], [3.05, -4.75, 0.95, "#d8504a"]]:
-		b.egg("cloth", Vector3(q[2], 0.72, q[2]), Color(q[3]), Vector3(q[0], 0.26 if q[3] != "#d8504a" else 0.62, q[1]))
+		_sculpt("beanbag", Vector3(q[0], 0.0 if q[3] != "#d8504a" else 0.36, q[1]), q[0] * 90, Vector3(1, 0.95, 1) * q[2] * 0.92, Color(q[3]))
 	_solid(2.1, 4.1, -5.4, -3.62, 0.0, 0.8)
 	# laundry basket, overflowing
 	b.cylinder("matte", 0.44, 0.54, 0.75, Color("#d9cdb0"), Vector3(6.3, 0.375, 4.8), Basis.IDENTITY, 20)
 	for y in [0.1, 0.28, 0.46, 0.64]:
 		b.cylinder("matte", 0.47 + y * 0.12, 0.47 + y * 0.12, 0.05, Color("#b9a988"), Vector3(6.3, y, 4.8), Basis.IDENTITY, 20)
-	for k in 6:
-		b.egg("cloth", Vector3(0.5, 0.24, 0.36), Color(["#e9e4d6", "#3f7fc4", "#d8504a", "#efe7d6", "#4fa36a", "#e07fae"][k]), Vector3(6.3 + cos(k * 1.1) * 0.24, 0.78 + k * 0.03, 4.8 + sin(k * 1.1) * 0.24), Basis(Vector3.UP, k))
+	_sculpt("laundry", Vector3(6.3, 0.74, 4.8))
 	_solid(5.8, 6.85, 4.3, 5.4, 0.0, 0.85)
 	# side table with a long cloth and a lamp
 	b.cylinder("cloth", 0.66, 0.6, 0.72, Color("#e9e2d2"), Vector3(3.1, 0.38, 1.6), Basis.IDENTITY, 24)
@@ -441,38 +458,38 @@ func _hideouts() -> void:
 func _bags() -> void:
 	for i in BEDS.size():
 		var p := BEDS[i]
-		var c := Color(BAG_COLOR[i])
-		b.place = Transform3D(Basis(Vector3.UP, (i % 3 - 1) * 0.16) * Basis.from_scale(Vector3(1, 0.3, 1)), Vector3(p.x, 0.02, p.y + 0.1))
-		b.limb("matte", Vector3(0, 0.1, -0.42), Vector3(0, 0.1, 0.42), 0.37, c)
-		b.limb("matte", Vector3(0, 0.32, -0.02), Vector3(0, 0.32, 0.42), 0.34, c.lightened(0.14))
-		for z in [0.12, 0.32, 0.52]: # stitching
-			b.box("matte", Vector3(0.62, 0.02, 0.02), c.darkened(0.25), Vector3(0, 0.665, z))
-		b.place = Transform3D(Basis(Vector3.UP, (i % 3 - 1) * 0.16), Vector3(p.x, 0, p.y))
-		b.egg("matte", Vector3(0.5, 0.17, 0.3), Color("#efe7d6"), Vector3(0, 0.17, -0.38))
-		b.place = Transform3D.IDENTITY
+		_sculpt("sleepbag", Vector3(p.x, 0, p.y), (i % 3 - 1) * 9, Vector3.ONE, Color(BAG_COLOR[i]))
+		_sculpt("pillow", Vector3(p.x, 0.02, p.y - 0.42), (i % 3 - 1) * 14)
 
 
 func _lights() -> void:
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#0b1022")
+	env.background_color = Color("#05070d")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#7d92cc")
-	env.ambient_light_energy = 0.24
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.15
+	env.ambient_light_color = Color("#6f86a8")
+	env.ambient_light_energy = 0.2
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 2.0
 	env.tonemap_white = 6.0
 	env.ssao_enabled = true
-	env.ssao_radius = 0.6
-	env.ssao_intensity = 2.0
+	env.ssao_radius = 0.8
+	env.ssao_intensity = 3.0
+	env.ssr_max_steps = 48
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_bloom = 0.04
+	env.glow_intensity = 0.45
+	env.glow_bloom = 0.03
+	env.volumetric_fog_density = 0.035 # dust in the air, which shows the flashlight's beam
+	env.volumetric_fog_albedo = Color("#b9bcc4")
+	env.volumetric_fog_length = 16.0
+	env.volumetric_fog_anisotropy = 0.35
+	env.volumetric_fog_ambient_inject = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	moon.light_color = Color("#8fb0ff")
 	moon.light_energy = 0.35
 	moon.shadow_enabled = true
+	moon.light_volumetric_fog_energy = 1.5
 	moon.directional_shadow_max_distance = 25.0
 	moon.transform = Transform3D.IDENTITY.translated(Vector3(3, 5, 9)).looking_at(Vector3(0, 0, 0))
 	add_child(moon)
@@ -488,7 +505,9 @@ func _lights() -> void:
 		l.light_color = Color(q[3])
 		l.light_energy = q[4]
 		l.omni_range = q[5]
-		l.omni_attenuation = 1.1
+		l.omni_attenuation = 1.4
+		l.shadow_enabled = q[1] < 2.0
+		l.light_volumetric_fog_energy = 0.5
 		add_child(l)
 		_lamps.append([l, q[4]])
 	# ceiling light, switched off
@@ -502,18 +521,40 @@ func _lights() -> void:
 
 
 var _t := 0.0
+var flash := 0.0                   # lightning, 0..1
+var _bolt := 9.0
 
-func _process(dt: float) -> void: # the TV flickers
+func _process(dt: float) -> void: # the TV flickers, and the storm
 	_t += dt
-	tv_light.light_energy = power * 0.6 * (1.3 + 0.35 * sin(_t * 7.3) * sin(_t * 2.9) + 0.25 * sin(_t * 13.0 + sin(_t * 3.0) * 4.0))
+	_bolt -= dt
+	if _bolt <= 0.0:
+		strike(randf_range(0.6, 1.0))
+		_bolt = randf_range(14.0, 34.0)
+	flash = maxf(0.0, flash - dt * (1.5 if flash > 0.5 else 0.7))
+	if not Settings.data.scares:
+		flash = 0.0
+	_storm.light_energy = flash * flash * 14.0
+	_storm.visible = flash > 0.01
+	_sky.albedo_color = Color(1.0, 1.0, 1.0) * (0.9 + flash * 14.0)
+	tv_light.light_energy = power * 1.1 * (1.3 + 0.35 * sin(_t * 7.3) * sin(_t * 2.9) + 0.25 * sin(_t * 13.0 + sin(_t * 3.0) * 4.0))
 	tv_light.light_color = Color("#7fb8ff").lerp(Color("#c9a0ff"), 0.5 + 0.5 * sin(_t * 0.7))
+
+
+## Lightning outside, with thunder a moment later.
+func strike(strength: float) -> void:
+	flash = strength
+	await get_tree().create_timer(randf_range(0.5, 2.2)).timeout
+	_thunder.stream = load("res://assets/sounds/thunder%d.wav" % (randi() % 2 + 1))
+	_thunder.volume_db = linear_to_db(strength) - 4.0
+	_thunder.pitch_scale = randf_range(0.85, 1.1)
+	_thunder.play()
 
 
 ## Turns every lamp and the TV up or down together. 0 leaves only the moon.
 func set_power(level: float) -> void:
 	power = level
 	for l in _lamps:
-		l[0].light_energy = l[1] * level * 0.6
+		l[0].light_energy = l[1] * level * 1.25
 		l[0].visible = level > 0.01
 	tv_light.visible = level > 0.01
-	_glow.albedo_color = Color(1.5, 1.5, 1.5) * level + Color(0.03, 0.03, 0.045) * (1.0 - level)
+	_glow.albedo_color = Color(1.5, 1.5, 1.5) * level + Color(0.012, 0.012, 0.018) * (1.0 - level)
