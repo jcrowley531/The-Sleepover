@@ -79,9 +79,9 @@ func _clear_night() -> void:
 		a.visible = true
 	room.set_power(1.0)
 	room.env.ambient_light_color = Color("#7d92cc")
-	room.env.ambient_light_energy = 0.42
+	room.env.ambient_light_energy = 0.24
 	room.moon.light_color = Color("#8fb0ff")
-	room.moon.light_energy = 0.55
+	room.moon.light_energy = 0.35
 	backdrop.make_current()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

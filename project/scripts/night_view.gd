@@ -352,9 +352,9 @@ func _draw_mood(dt: float) -> void:
 	# the sky warms up in the last hour
 	var dawn := smoothstep(0.86, 1.0, sim.clock / Sim.NIGHT)
 	room.env.ambient_light_color = Color("#7d92cc").lerp(Color("#ffb99a"), dawn)
-	room.env.ambient_light_energy = lerpf(0.1, 0.42, _lights) + dawn * 0.3
+	room.env.ambient_light_energy = lerpf(0.03, 0.24, _lights) + dawn * 0.3
 	room.moon.light_color = Color("#8fb0ff").lerp(Color("#ffb27a"), dawn)
-	room.moon.light_energy = lerpf(0.3, 0.55, _lights) + dawn * 0.9
+	room.moon.light_energy = lerpf(0.1, 0.35, _lights) + dawn * 0.9
 
 
 func _update_hud() -> void:

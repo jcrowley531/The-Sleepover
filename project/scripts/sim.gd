@@ -12,7 +12,7 @@ enum {MX, MZ, YAW, PITCH, THROW, HELD, INPUTS}
 const COUNT := 8               # most kids in one night
 const NIGHT := 390.0           # seconds from midnight to 6 AM
 const TOYS := 3                # each kid's sticky aliens at the start, and the most one can carry
-const NERVE_TIME := 40.0       # seconds without sticking an alien before you're a coward
+const NERVE_TIME := 25.0       # seconds without sticking an alien before you're a coward
 const NERVE_HIT := 0.5
 const WALK_SPEED := 2.7
 const RUN_SPEED := 4.0
@@ -123,7 +123,7 @@ func active() -> Array:
 
 
 func _patience() -> float:
-	return maxf(5.0, 6.0 + 3.0 * active().size() + randi_range(-1, 2) - floorf(visit * 0.5))
+	return maxf(3.0, 3.0 + 2.0 * active().size() + randi_range(-1, 2) - floorf(visit * 0.5))
 
 
 func dad_speed() -> float: # faster on every visit

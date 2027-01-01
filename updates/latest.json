@@ -1,7 +1,7 @@
 {
- "build": 2,
+ "build": 3,
  "base": 1,
- "file": "2.pck",
- "sha256": "ea2c735b45b7cefcd9c39231418b0da869030b955a07b8f4ff58c070dc0fe5e5",
- "note": "Lights out! Stay out of Dad's flashlight. No more hiding spots, warnings or second chances."
+ "file": "3.pck",
+ "sha256": "7578193bbb5a35ef3603ba75729cfab4ecf8656b9f051f25a3ef0512679ac04d",
+ "note": "Darker nights. Your nerve runs out faster, and Dad wakes up sooner."
 }

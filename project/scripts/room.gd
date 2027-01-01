@@ -56,6 +56,7 @@ func _ready() -> void:
 			if m.mesh.surface_get_material(k) == load("res://assets/materials/glow.tres"):
 				m.set_surface_override_material(k, _glow)
 	_outside.finish(self, false)
+	set_power(1.0)
 	_routes()
 
 
@@ -240,7 +241,7 @@ func _shell() -> void:
 		b.cube("plaster", c - 0.9, c + 0.9, Z, Z + 0.2, 0.0, 0.8, WALL)
 		b.cube("plaster", c - 0.9, c + 0.9, Z, Z + 0.2, 2.35, H, WALL)
 		b.cube("glass", c - 0.9, c + 0.9, Z + 0.12, Z + 0.14, 0.8, 2.35, Color("#1c2c50"))
-		_outside.cube("glow", c - 0.86, c + 0.86, Z + 0.1, Z + 0.115, 0.84, 2.31, Color("#22335c"))
+		_outside.cube("glow", c - 0.86, c + 0.86, Z + 0.1, Z + 0.115, 0.84, 2.31, Color("#141f3d"))
 		for q in [c - 0.9, c, c + 0.9]:
 			b.cube("matte", q - 0.035, q + 0.035, Z + 0.02, Z + 0.1, 0.8, 2.35, TRIM)
 		for y in [0.8, 1.6, 2.35]:
@@ -456,7 +457,7 @@ func _lights() -> void:
 	env.background_color = Color("#0b1022")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#7d92cc")
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.24
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.15
 	env.tonemap_white = 6.0
@@ -470,7 +471,7 @@ func _lights() -> void:
 	we.environment = env
 	add_child(we)
 	moon.light_color = Color("#8fb0ff")
-	moon.light_energy = 0.55
+	moon.light_energy = 0.35
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 25.0
 	moon.transform = Transform3D.IDENTITY.translated(Vector3(3, 5, 9)).looking_at(Vector3(0, 0, 0))
@@ -504,7 +505,7 @@ var _t := 0.0
 
 func _process(dt: float) -> void: # the TV flickers
 	_t += dt
-	tv_light.light_energy = power * (1.3 + 0.35 * sin(_t * 7.3) * sin(_t * 2.9) + 0.25 * sin(_t * 13.0 + sin(_t * 3.0) * 4.0))
+	tv_light.light_energy = power * 0.6 * (1.3 + 0.35 * sin(_t * 7.3) * sin(_t * 2.9) + 0.25 * sin(_t * 13.0 + sin(_t * 3.0) * 4.0))
 	tv_light.light_color = Color("#7fb8ff").lerp(Color("#c9a0ff"), 0.5 + 0.5 * sin(_t * 0.7))
 
 
@@ -512,7 +513,7 @@ func _process(dt: float) -> void: # the TV flickers
 func set_power(level: float) -> void:
 	power = level
 	for l in _lamps:
-		l[0].light_energy = l[1] * level
+		l[0].light_energy = l[1] * level * 0.6
 		l[0].visible = level > 0.01
 	tv_light.visible = level > 0.01
 	_glow.albedo_color = Color(1.5, 1.5, 1.5) * level + Color(0.03, 0.03, 0.045) * (1.0 - level)

@@ -6,7 +6,7 @@ signal resume_pressed
 signal leave_match_pressed
 
 ## Shown on the main menu. tools/publish.sh fills this in.
-const NEWS := "Lights out! Stay out of Dad's flashlight. No more hiding spots, warnings or second chances."
+const NEWS := "Darker nights. Your nerve runs out faster, and Dad wakes up sooner."
 const INK := Color("#12102a")
 const PAPER := Color("#f4f0e4")
 const GREEN := Color("#7be04f")
