@@ -144,15 +144,20 @@ static func father() -> Figure:
 			b.egg("cloth", Vector3(0.17, 0.13, 0.34), Color("#4a6fa5"), Vector3(0, -0.4, -0.07))
 			b.egg("cloth", Vector3(0.14, 0.09, 0.12), Color("#efeadd"), Vector3(0, -0.36, 0.0))))
 	f.torch = SpotLight3D.new()
-	f.torch.position = Vector3(0.08, -0.86, 0)
-	f.torch.rotation.x = -PI / 2
 	f.torch.light_color = Color("#fff0c8")
-	f.torch.light_energy = 7.0
-	f.torch.spot_range = 11.0
-	f.torch.spot_angle = 27.0
-	f.torch.spot_angle_attenuation = 0.8
+	f.torch.light_energy = 11.0
+	f.torch.spot_range = 10.5
+	f.torch.spot_angle = 23.5
+	f.torch.spot_angle_attenuation = 0.55
 	f.torch.shadow_enabled = true
-	f.arms[1].add_child(f.torch)
+	f.torch.top_level = true # placed by the night view, exactly where the rules say it is
+	f.add_child(f.torch)
+	var spill := OmniLight3D.new() # a little light falls back on him, so you can make him out
+	spill.light_color = Color("#ffe2b0")
+	spill.light_energy = 0.55
+	spill.omni_range = 2.2
+	spill.position = Vector3(0, 0.1, -0.25)
+	f.torch.add_child(spill)
 	var beam := MeshInstance3D.new() # dust in the light
 	var cone := CylinderMesh.new()
 	cone.top_radius = 1.5
@@ -210,13 +215,13 @@ func pose(at: Vector3, yaw: float, dt: float, duck := 0.0, tilt := 0.0) -> void:
 	if floori(stride / PI) != was and visible and duck < 0.5 and steps.stream:
 		steps.pitch_scale = randf_range(0.9, 1.1)
 		steps.play()
-	var drop := (hip * 0.52) * duck
+	var drop := 0.42 * duck
 	throwing = maxf(0.0, throwing - dt * 3.5)
 	for k in 2:
 		var a := stride + k * PI
 		legs[k].position.y = hip - drop
-		legs[k].rotation.x = lerpf(sin(a) * 0.6 * swing, 1.15 + sin(a) * 0.2 * swing, duck)
-		knees[k].rotation.x = lerpf(-maxf(0.0, cos(a)) * 0.9 * swing, -2.2, duck)
+		legs[k].rotation.x = lerpf(sin(a) * 0.6 * swing, 1.5 + sin(a) * 0.2 * swing, duck)
+		knees[k].rotation.x = lerpf(-maxf(0.0, cos(a)) * 0.9 * swing, -2.75, duck)
 		arms[k].rotation.x = -sin(a) * 0.55 * swing
 		arms[k].rotation.z = (0.18 if k else -0.18) + sin(Time.get_ticks_msec() / 800.0 + k) * 0.02
 	if torch: # Dad holds his flashlight out, and stomps

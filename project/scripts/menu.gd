@@ -6,7 +6,7 @@ signal resume_pressed
 signal leave_match_pressed
 
 ## Shown on the main menu. tools/publish.sh fills this in.
-const NEWS := ""
+const NEWS := "Lights out! Stay out of Dad's flashlight. No more hiding spots, warnings or second chances."
 const INK := Color("#12102a")
 const PAPER := Color("#f4f0e4")
 const GREEN := Color("#7be04f")
@@ -384,7 +384,7 @@ func _controls() -> void:
 	g.add_theme_constant_override("h_separation", 24)
 	g.add_theme_constant_override("v_separation", 2)
 	_box.add_child(g)
-	for c in [["Move", "W A S D"], ["Look and throw", "Mouse and left click"], ["Hide, or come out", "E or Space"], ["Run", "Hold Shift"], ["Crouch", "Hold Ctrl"], ["First or third person", "V"], ["Everyone's night so far", "Hold Tab"], ["Menu", "Esc"]]:
+	for c in [["Move", "W A S D"], ["Look and throw", "Mouse and left click"], ["Crouch and sneak (silent)", "Hold Ctrl"], ["Run (Dad can hear it)", "Hold Shift"], ["First or third person", "V"], ["Everyone's night so far", "Hold Tab"], ["Menu", "Esc"]]:
 		for i in 2:
 			var l := _label(c[i], "Quiet" if i == 0 else "", g)
 			l.autowrap_mode = TextServer.AUTOWRAP_OFF

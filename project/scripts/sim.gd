@@ -5,14 +5,13 @@ extends RefCounted
 enum {PLAY, WARN, HUNT, WON, LOST}
 enum {IN, BUSTED, COWARD}                      # what has become of a kid
 enum {FLYING, CEILING, FLOOR, WALL}            # where a toy is
-enum {AWAY, DOWN, LOOK, WALK, CHECK, CHASE, UPSTAIRS}
-# input layout: move x, move z, yaw, pitch, throws pressed, hide presses, keys held (1 = run, 2 = crouch)
-enum {MX, MZ, YAW, PITCH, THROW, HIDE, HELD, INPUTS}
+enum {AWAY, DOWN, LOOK, WALK, UPSTAIRS}
+# input layout: move x, move z, yaw, pitch, throws pressed, keys held (1 = run, 2 = crouch)
+enum {MX, MZ, YAW, PITCH, THROW, HELD, INPUTS}
 
 const COUNT := 8               # most kids in one night
 const NIGHT := 390.0           # seconds from midnight to 6 AM
 const TOYS := 3                # each kid's sticky aliens at the start, and the most one can carry
-const CHANCES := 2             # the second time Dad catches you, you're out
 const NERVE_TIME := 40.0       # seconds without sticking an alien before you're a coward
 const NERVE_HIT := 0.5
 const WALK_SPEED := 2.7
@@ -21,6 +20,11 @@ const CROUCH_SPEED := 1.3
 const EYE := 1.12
 const DUCK := 0.42
 const THROW_SPEED := 9.5
+const BEAM_ANGLE := 22.0       # half the width of Dad's flashlight, in degrees
+const BEAM_RANGE := 7.5
+const BEAM_TIME := 0.22        # this long in the light and you're caught
+const HEAR_RUN := 6.0          # how far away he hears you running, or walking. Crouching is silent
+const HEAR_WALK := 2.3
 const MAX_PITCH := 1.45
 
 class Kid:
@@ -30,21 +34,18 @@ class Kid:
 	var pitch := 0.0
 	var toys := TOYS
 	var nerve := 1.0
-	var strikes := 0
 	var hits := 0
-	var spot := -1             # the hiding spot they are in
 	var held := 0
 	var duck := 0.0
 	var state := IN
 	var end_clock := 0.0       # when they were sent to bed
-	var frozen := false        # just caught: stays in bed until Dad has gone
-	var seen := 0.0
+	var lit := 0.0             # how long the flashlight has been on them
+	var loud := 0.0            # how far their footsteps carry right now
 	var cool := 0.0
-	var count := PackedInt32Array([-1, -1])
-	var last_spot := -1
+	var count := -1
 	var path := PackedVector2Array()
 	var think := 0.0
-	var goal := -1
+	var wary := 0.0            # computer kids: when to look for better cover
 	var net_pos := Vector2.ZERO
 	var net_yaw := 0.0
 
@@ -60,19 +61,21 @@ class Father:
 	var y := 3.2
 	var yaw := 0.0
 	var st := AWAY
-	var plan: Array = []        # hiding spots still to check on this visit
-	var spot := -1              # the one he is heading for
+	var beam := 0.0             # which way the flashlight points
+	var stops := 0              # places still to look on this visit
 	var path := PackedVector2Array()
 	var wait := 0.0
+	var t := 0.0                # time spent looking around here
+	var ears := 0.0             # seconds until he reacts to another sound
 	var speed := 1.7
-	var target := -1            # the kid he is chasing
 	var line := 0               # what he is saying: see LINES
 	var net_pos := Vector2.ZERO
 	var net_y := 0.0
 	var net_yaw := 0.0
+	var net_beam := 0.0
 
 const LINES := ["", "WHAT is that NOISE?!", "I JUST got to sleep!", "That's IT. I'm coming down there!", "Don't make me come down there AGAIN!", "Do you kids know what TIME it is?!",
-	"I know you're in here...", "Anybody hiding here?", "Hmm. Nobody.", "GOTCHA!", "I SEE YOU!", "What was that?!", "There's something on my HEAD!", "Must've been the pipes.", "Go. To. SLEEP.", "Next time I'm taking the TV!"]
+	"I know you're in here...", "Who threw that?", "Hmm. Nobody.", "GOTCHA!", "I SEE YOU!", "What was that?!", "There's something on my HEAD!", "Must've been the pipes.", "Go. To. SLEEP.", "Next time I'm taking the TV!"]
 
 var room: Room
 var kids: Array[Kid] = []
@@ -120,11 +123,11 @@ func active() -> Array:
 
 
 func _patience() -> float:
-	return maxf(4.0, 4.0 + 3.0 * active().size() + randi_range(-1, 2) - floorf(visit * 0.5))
+	return maxf(5.0, 6.0 + 3.0 * active().size() + randi_range(-1, 2) - floorf(visit * 0.5))
 
 
 func dad_speed() -> float: # faster on every visit
-	return minf(5.4, 1.7 + 0.4 * visit)
+	return minf(5.0, 1.9 + 0.4 * visit)
 
 
 # ---- one step of the night (host only) ----
@@ -140,24 +143,21 @@ func step(dt: float, inputs: Dictionary) -> void:
 		k.cool -= dt
 		var inp: Variant = inputs.get(k.i)
 		if inp == null:
-			k.count.fill(-1)
+			k.count = -1
 			_bot(k, dt)
 		else:
-			var pressed := [false, false]
-			for n in 2:
-				var c := int(inp[THROW + n])
-				pressed[n] = k.count[n] >= 0 and k.count[n] != c
-				k.count[n] = c
+			var c := int(inp[THROW])
+			var pressed := k.count >= 0 and k.count != c
+			k.count = c
 			k.yaw = inp[YAW]
 			k.pitch = clampf(inp[PITCH], -MAX_PITCH, MAX_PITCH)
 			k.held = int(inp[HELD])
-			if k.spot < 0 and not k.frozen:
-				k.pos = move(k.pos, inp[MX], inp[MZ], k.yaw, k.held, dt)
-			if pressed[0]:
+			var was := k.pos
+			k.pos = move(k.pos, inp[MX], inp[MZ], k.yaw, k.held, dt)
+			_footsteps(k, was)
+			if pressed:
 				_throw(k)
-			if pressed[1]:
-				_hide_or_leave(k)
-		k.duck = move_toward(k.duck, 1.0 if k.held & 2 or k.spot >= 0 else 0.0, dt / 0.15)
+		k.duck = move_toward(k.duck, 1.0 if k.held & 2 else 0.0, dt / 0.15)
 		if phase == PLAY:
 			k.nerve -= dt / NERVE_TIME
 			if k.nerve <= 0.0:
@@ -169,7 +169,7 @@ func step(dt: float, inputs: Dictionary) -> void:
 		PLAY:
 			if noise >= limit:
 				phase = WARN
-				timer = maxf(3.0, 8.5 - visit * 0.9)
+				timer = maxf(1.6, 6.0 - visit * 0.6) # only his footsteps give him away
 				dad.line = randi_range(1, 3) if visit == 0 else randi_range(2, 5)
 				dad.pos = Vector2(-1.5, -1.0)
 				dad.y = Room.UP
@@ -191,7 +191,6 @@ func step(dt: float, inputs: Dictionary) -> void:
 func _out(k: Kid, why: int) -> void:
 	k.state = why
 	k.end_clock = clock
-	k.spot = -1
 	for n in k.toys: # their toys are left on the floor for the others
 		var t := _pocket()
 		if t:
@@ -222,7 +221,7 @@ static func aim(yaw: float, pitch: float) -> Vector3:
 
 
 func _throw(k: Kid) -> void:
-	if k.toys < 1 or k.cool > 0.0 or k.spot >= 0 or k.frozen:
+	if k.toys < 1 or k.cool > 0.0:
 		return
 	var t := _pocket()
 	if not t:
@@ -277,7 +276,7 @@ func _toy(t: Toy, dt: float) -> void:
 				t.t = 0.0
 		FLOOR:
 			for k in kids:
-				if k.state == IN and k.spot < 0 and k.toys < TOYS and k.pos.distance_to(Vector2(t.p.x, t.p.z)) < 0.55:
+				if k.state == IN and k.toys < TOYS and k.pos.distance_to(Vector2(t.p.x, t.p.z)) < 0.55:
 					k.toys += 1
 					t.st = -1
 					return
@@ -287,7 +286,7 @@ func _toy(t: Toy, dt: float) -> void:
 		dad.line = 12
 		dad.wait = 1.1
 		note = "An alien landed on Dad!"
-		_more_checks(1)
+		dad.stops += 2
 
 
 func _land(t: Toy, y: float) -> void:
@@ -299,50 +298,21 @@ func _land(t: Toy, y: float) -> void:
 		t.p = Vector3(at.x, 0.03, at.y)
 
 
-## Dad turns toward a splat while he is downstairs, so a throw can lure him away.
+## Dad goes to see what made a sound while he is downstairs, so a throw can lure him away.
 func _heard(p: Vector3) -> void:
-	if phase == HUNT and dad.st in [LOOK, WALK] and dad.y < 0.1:
-		if dad.spot >= 0:
-			dad.plan.push_front(dad.spot)
-		dad.spot = -1
-		dad.path = room.route(dad.pos, Vector2(p.x, p.z))
-		dad.st = WALK
-		dad.line = 11
-
-
-# ---- hiding ----
-
-## The free hiding spot within reach, or -1.
-func spot_near(p: Vector2, reach := 1.15) -> int:
-	var best := -1
-	for s in Room.SPOTS.size():
-		if kids.any(func(k): return k.spot == s and k.state == IN):
-			continue
-		var d := minf(p.distance_to(Room.SPOTS[s].front), p.distance_to(Room.SPOTS[s].at))
-		if d < reach:
-			reach = d
-			best = s
-	return best
-
-
-func _hide_or_leave(k: Kid) -> void:
-	if k.frozen:
+	if phase != HUNT or dad.y > 0.1 or dad.ears > 0.0 or not dad.st in [LOOK, WALK]:
 		return
-	if k.spot >= 0:
-		k.pos = Room.SPOTS[k.spot].front
-		k.spot = -1
-		return
-	var s := spot_near(k.pos)
-	if s < 0:
-		return
-	k.spot = s
-	k.last_spot = s
-	k.pos = Room.SPOTS[s].at
-	if phase == HUNT and (dad.target == k.i or _dad_sees(k, Room.SPOTS[s].front)): # he saw where you went
-		dad.plan.push_front(s)
-		dad.target = -1
-		if dad.st == CHASE:
-			_next_check()
+	dad.ears = 1.6
+	dad.path = room.route(dad.pos, Vector2(p.x, p.z), true)
+	dad.st = WALK
+	dad.wait = 0.0
+	dad.line = 11
+
+
+func _footsteps(k: Kid, was: Vector2) -> void:
+	k.loud = 0.0
+	if k.pos.distance_squared_to(was) > 0.000001 and not k.held & 2:
+		k.loud = HEAR_RUN if k.held & 1 else HEAR_WALK
 
 
 # ---- Dad ----
@@ -354,39 +324,30 @@ func _come_down() -> void:
 	dad.pos = Vector2(6.28, -6.3)
 	dad.y = Room.UP
 	dad.yaw = PI
-	dad.plan = []
-	dad.target = -1
-	dad.spot = -1
+	dad.beam = PI
+	dad.ears = 0.0
+	dad.stops = mini(9, 2 + int(visit * 0.8))
 	for k in kids:
-		k.seen = 0.0
-	_more_checks(mini(6, 2 + int(visit * 0.7)))
+		k.lit = 0.0
 
 
-## Adds random spots to his list. He is a little more likely to look where someone hid last time.
-func _more_checks(n: int) -> void:
-	var left := range(Room.SPOTS.size()).filter(func(s): return not s in dad.plan and s != dad.spot)
-	for i in mini(n, left.size()):
-		var total := 0.0
-		var odds := left.map(func(s): return 1.6 if kids.any(func(k): return k.last_spot == s and k.spot != s) else 1.0)
-		for o in odds:
-			total += o
-		var pick := randf() * total
-		for j in left.size():
-			pick -= odds[j]
-			if pick <= 0.0 or j == left.size() - 1:
-				dad.plan.append(left[j])
-				left.remove_at(j)
-				break
+## Where the flashlight is, and the direction it shines.
+func torch_at(pos := dad.pos, y := dad.y, beam := dad.beam) -> Vector3:
+	return Vector3(pos.x - sin(beam) * 0.5 + cos(beam) * 0.22, y + 1.15, pos.y - cos(beam) * 0.5 - sin(beam) * 0.22)
 
 
-func _dad_sees(k: Kid, at: Vector2) -> bool:
-	var to := at - dad.pos
-	var d := to.length()
-	if d > 11.0 or dad.y > 0.6:
-		return false
-	if d > 1.0 and absf(angle_difference(dad.yaw, atan2(-to.x, -to.y))) > deg_to_rad(52):
-		return false
-	return room.sees(Vector3(dad.pos.x, 1.68, dad.pos.y), Vector3(at.x, 0.95 - k.duck * DUCK, at.y))
+static func torch_dir(beam: float) -> Vector3:
+	return aim(beam, -0.13)
+
+
+func _lit(k: Kid) -> bool:
+	var from := torch_at()
+	var dir := torch_dir(dad.beam)
+	for h: float in [1.12 - k.duck * 0.48, 0.6 - k.duck * 0.28]: # head, then body
+		var to := Vector3(k.pos.x, h, k.pos.y) - from
+		if to.length() < BEAM_RANGE and dir.angle_to(to) < deg_to_rad(BEAM_ANGLE) and room.sees(from, from + to):
+			return true
+	return false
 
 
 func _go(dt: float, speed: float) -> bool: # follows the path; true once he is there
@@ -403,105 +364,75 @@ func _go(dt: float, speed: float) -> bool: # follows the path; true once he is t
 	return false
 
 
-func _next_check() -> void:
-	dad.target = -1
-	if dad.plan.is_empty():
-		dad.spot = -1
-		dad.path = room.route(dad.pos, Room.STAIR_FOOT)
+## Picks where to look next: usually somewhere random, but the later it gets the more he trusts his hunches.
+func _next_stop() -> void:
+	dad.t = 0.0
+	if dad.stops <= 0:
+		dad.path = room.route(dad.pos, Room.STAIR_FOOT, true)
 		dad.st = UPSTAIRS
 		dad.line = randi_range(13, 15)
 		return
-	dad.spot = dad.plan.pop_front()
-	dad.path = room.route(dad.pos, Room.SPOTS[dad.spot].front)
+	dad.stops -= 1
+	var left := active()
+	var near := Vector2(randf_range(-6, 6), randf_range(-5, 5))
+	if randf() < minf(0.7, 0.05 + visit * 0.09) and not left.is_empty():
+		near = left.pick_random().pos
+	var best := 1e9
+	var to := dad.pos
+	for p in Room.POSTS:
+		var d := p.distance_to(near) + randf_range(0.0, 1.5) + (50.0 if p.distance_to(dad.pos) < 1.0 else 0.0)
+		if d < best:
+			best = d
+			to = p
+	dad.path = room.route(dad.pos, to, true)
 	dad.st = WALK
 
 
-func _catch(k: Kid) -> void:
-	dad.line = 9
-	dad.wait = 1.4
-	dad.target = -1
-	k.strikes += 1
-	k.spot = -1
-	if k.strikes >= CHANCES:
-		_out(k, BUSTED)
-		note = "%s was sent to bed!" % who(k.i)
-	else:
-		k.frozen = true
-		k.pos = Room.BEDS[k.i]
-		note = "%s got a last warning!" % who(k.i)
-
-
 func _hunt(dt: float) -> void:
-	# anyone out in the open?
-	if dad.y < 0.1 and dad.st in [LOOK, WALK, CHECK, CHASE]:
-		for k in kids:
-			if k.state != IN or k.spot >= 0 or k.frozen:
-				k.seen = 0.0
-				continue
-			k.seen = clampf(k.seen + (dt if _dad_sees(k, k.pos) else -dt * 0.7), 0.0, 1.0)
-			if k.seen > 0.35 and dad.st != CHASE and dad.wait <= 0.0:
-				if dad.spot >= 0:
-					dad.plan.push_front(dad.spot)
-					dad.spot = -1
-				dad.st = CHASE
-				dad.target = k.i
-				dad.line = 10
-				dad.path = PackedVector2Array()
+	dad.t += dt
+	dad.ears -= dt
+	for k in kids:
+		if k.state != IN:
+			continue
+		k.lit = k.lit + dt if _lit(k) else 0.0
+		if k.lit > BEAM_TIME or dad.y < 0.5 and k.pos.distance_to(dad.pos) < 0.62:
+			_out(k, BUSTED)
+			note = "%s got caught!" % who(k.i)
+			dad.line = 9 if dad.line != 9 else 10
+			dad.wait = 0.9
+		elif k.loud > 0.0 and k.pos.distance_to(dad.pos) < k.loud:
+			_heard(Vector3(k.pos.x, 0, k.pos.y))
 	if dad.wait > 0.0:
 		dad.wait -= dt
 		return
 	match dad.st:
 		DOWN:
-			var z := dad.pos.y + maxf(2.2, dad.speed) * dt
+			var z := dad.pos.y + maxf(2.4, dad.speed) * dt
 			dad.pos = Vector2(6.28, z)
 			dad.y = Room.stair_y(z)
 			dad.yaw = PI
+			_point(0.0, dt)
 			if z >= Room.STAIR_FOOT.y:
 				dad.pos = Room.STAIR_FOOT
 				dad.y = 0.0
 				dad.st = LOOK
-				dad.wait = maxf(0.25, 1.0 - visit * 0.12)
+				dad.t = 0.0
 				dad.line = 6
-		LOOK:
-			_next_check()
+		LOOK: # sweeps the light from side to side
+			var long := maxf(0.9, 2.4 - visit * 0.18)
+			_point(sin(dad.t / long * TAU) * minf(1.4, 0.75 + visit * 0.1), dt)
+			if dad.t >= long:
+				_next_stop()
 		WALK:
+			_point(sin(dad.t * 2.3) * minf(0.6, 0.25 + visit * 0.06), dt)
 			if _go(dt, dad.speed):
-				if dad.spot < 0: # he only went to see what made a noise
-					dad.wait = 0.8
-					dad.st = LOOK
-				else:
-					dad.st = CHECK
-					dad.line = 7
-					dad.wait = maxf(0.45, 1.3 - visit * 0.13)
-					var to: Vector2 = Room.SPOTS[dad.spot].at - dad.pos
-					dad.yaw = atan2(-to.x, -to.y)
-		CHECK:
-			var found := false
-			for k in kids:
-				if k.state == IN and k.spot == dad.spot and dad.spot >= 0:
-					found = true
-					_catch(k)
-			if not found:
-				dad.line = 8
-				dad.wait = 0.35
-			dad.spot = -1
-			dad.st = LOOK
-		CHASE:
-			var k := kids[dad.target] if dad.target >= 0 else null
-			if not k or k.state != IN or k.spot >= 0 or k.frozen:
-				_next_check()
-			elif k.pos.distance_to(dad.pos) < 0.85:
-				_catch(k)
 				dad.st = LOOK
-			elif k.seen <= 0.0 and dad.path.is_empty(): # lost them
-				_next_check()
-			else:
-				if k.seen > 0.0:
-					dad.path = room.route(dad.pos, k.pos)
-				_go(dt, dad.speed * 1.35)
+				dad.t = 0.0
+				dad.line = [6, 7, 8][randi() % 3]
 		UPSTAIRS:
+			_point(0.0, dt)
 			if dad.path.is_empty():
-				var z := dad.pos.y - maxf(2.2, dad.speed) * dt
+				var z := dad.pos.y - maxf(2.4, dad.speed) * dt
 				dad.pos = Vector2(6.28, z)
 				dad.y = Room.stair_y(z)
 				dad.yaw = 0.0
@@ -509,6 +440,10 @@ func _hunt(dt: float) -> void:
 					_all_clear()
 			else:
 				_go(dt, dad.speed)
+
+
+func _point(turn: float, dt: float) -> void:
+	dad.beam = rotate_toward(dad.beam, dad.yaw + turn, dt * 7.0)
 
 
 func _all_clear() -> void:
@@ -520,51 +455,70 @@ func _all_clear() -> void:
 	limit = _patience()
 	note = "He's gone. For now."
 	for k in kids:
-		k.frozen = false
-		k.goal = -1
-		k.think = 0.0
+		k.path = PackedVector2Array()
+		k.think = randf_range(0.0, 1.0)
 
 
 # ---- computer kids ----
 
 func _bot(k: Kid, dt: float) -> void:
-	if k.frozen:
-		return
 	k.think -= dt
 	k.held = 0
-	var danger := phase != PLAY
-	if danger:
-		if k.spot >= 0:
-			return
-		if k.goal < 0 or not _free(k.goal, k):
-			if k.goal == -1:
-				k.goal = -2 # takes a moment to react
-				k.think = randf_range(0.3, 1.6)
-			if k.think > 0.0:
-				return
+	var was := k.pos
+	if phase == PLAY:
+		_bot_play(k, dt)
+	else:
+		_bot_sneak(k, dt)
+	_footsteps(k, was)
+
+
+## Keeps furniture between themselves and Dad.
+func _bot_sneak(k: Kid, dt: float) -> void:
+	k.wary -= dt
+	var away := phase == WARN or dad.y > 1.0
+	var from := Vector3(5.9, 1.3, 1.6) if away else torch_at()
+	var next := from # where he will be in a moment
+	if not away and not dad.path.is_empty():
+		var ahead := dad.pos.move_toward(dad.path[0], dad.speed * 1.1)
+		next = Vector3(ahead.x, 1.15, ahead.y)
+	if k.wary <= 0.0:
+		k.wary = randf_range(0.25, 0.55)
+		if away and k.path.is_empty() and room.cover_at(k.pos) < 0.7 or not away and (_shown(k.pos, from) or _shown(k.pos, next)) and _looking(k.pos) and (room.cover_at(k.pos) < 0.75 or k.pos.distance_to(dad.pos) < 3.5):
 			var best := 1e9
-			for s in Room.SPOTS.size():
-				if _free(s, k):
-					var d: float = k.pos.distance_to(Room.SPOTS[s].front) * randf_range(0.5, 1.5) + (4.0 if s == k.last_spot else 0.0)
-					if d < best:
-						best = d
-						k.goal = s
-			if k.goal < 0:
-				return
-			k.path = room.route(k.pos, Room.SPOTS[k.goal].front)
-		k.held = 1
-		if _bot_walk(k, dt, RUN_SPEED) or k.pos.distance_to(Room.SPOTS[k.goal].front) < 0.4:
-			_hide_or_leave(k)
-			if k.spot < 0:
-				k.goal = -2
+			var to := k.pos
+			for n in 40:
+				var p := room.open_spot()
+				var d := p.distance_to(k.pos)
+				if d > (16.0 if away else 6.0):
+					continue
+				var gap := minf(Vector2(from.x, from.z).distance_to(p), Vector2(next.x, next.z).distance_to(p))
+				var score := d * (0.5 if away else 1.0) - room.cover_at(p) * (22.0 if away else 9.0) + (9.0 if _shown(p, from) else 0.0) + (9.0 if _shown(p, next) else 0.0) + maxf(0.0, 3.5 - gap) * 3.0
+				if not away and d > 0.3: # not straight through the light
+					var way := (p - k.pos) / d
+					var dir := torch_dir(dad.beam)
+					score += maxf(0.0, way.dot(Vector2(dir.x, dir.z) * -1.0)) * 2.0
+				if score < best:
+					best = score
+					to = p
+			k.path = room.route(k.pos, to)
+	if k.path.is_empty():
+		k.held = 2
 		return
-	if k.spot >= 0:
-		if k.think <= -0.6:
-			_hide_or_leave(k)
-			k.think = 0.3
-			k.goal = -1
-			k.path = PackedVector2Array()
-		return
+	k.held = 1 if away else (2 if k.pos.distance_to(dad.pos) < 4.0 else 0)
+	_bot_walk(k, dt, [WALK_SPEED, RUN_SPEED, CROUCH_SPEED][k.held])
+
+
+## Whether Dad is turned roughly this way, so staying put is risky.
+func _looking(p: Vector2) -> bool:
+	var to := p - dad.pos
+	return to.length() < 1.6 or absf(angle_difference(dad.yaw, atan2(-to.x, -to.y))) < 1.5
+
+
+func _shown(p: Vector2, from: Vector3) -> bool:
+	return room.sees(from, Vector3(p.x, 0.62, p.y))
+
+
+func _bot_play(k: Kid, dt: float) -> void:
 	if k.toys > 0:
 		var roomy := absf(k.pos.x) < 5.6 and absf(k.pos.y) < 4.2 and not room.over_stairs(k.pos.x + 1.2, k.pos.y - 1.2)
 		if not roomy and k.path.is_empty(): # too close to a wall for a clean throw
@@ -586,10 +540,6 @@ func _bot(k: Kid, dt: float) -> void:
 	_bot_walk(k, dt, WALK_SPEED)
 
 
-func _free(s: int, me: Kid) -> bool:
-	return not kids.any(func(k): return k != me and k.state == IN and (k.spot == s or (k.goal == s and k.i < me.i and not k.i in humans)))
-
-
 func _bot_walk(k: Kid, dt: float, speed: float) -> bool:
 	if k.path.is_empty():
 		return false
@@ -604,7 +554,6 @@ func _bot_walk(k: Kid, dt: float, speed: float) -> bool:
 	k.pos = room.walk(k.pos, to / l * speed * dt)
 	if k.pos.distance_to(was) < speed * dt * 0.2: # caught on a corner
 		k.path = PackedVector2Array()
-		k.goal = -1
 	return false
 
 
@@ -619,13 +568,11 @@ func pack() -> PackedByteArray:
 		s.put_u16(int(maxf(0.0, v) * 100.0))
 	s.put_u8(dad.st)
 	s.put_u8(dad.line)
-	s.put_u8(dad.spot + 1)
-	for v in [dad.pos.x, dad.pos.y, dad.y, wrapf(dad.yaw, -PI, PI), dad.speed]:
+	for v in [dad.pos.x, dad.pos.y, dad.y, wrapf(dad.yaw, -PI, PI), wrapf(dad.beam, -PI, PI), dad.speed]:
 		s.put_16(roundi(v * 1000.0))
 	s.put_u8(kids.size())
 	for k in kids:
-		s.put_u8(k.state | (4 if k.frozen else 0) | (k.strikes << 3) | (k.toys << 5))
-		s.put_u8(k.spot + 1)
+		s.put_u8(k.state | (k.toys << 2))
 		s.put_u8(k.held)
 		s.put_u8(clampi(roundi(k.nerve * 255.0), 0, 255))
 		s.put_u16(k.hits)
@@ -658,20 +605,17 @@ func unpack(bytes: PackedByteArray) -> void:
 	timer = s.get_u16() / 100.0
 	dad.st = clampi(s.get_u8(), 0, UPSTAIRS)
 	dad.line = clampi(s.get_u8(), 0, LINES.size() - 1)
-	dad.spot = mini(s.get_u8() - 1, Room.SPOTS.size() - 1)
 	dad.net_pos = Vector2(s.get_16(), s.get_16()) / 1000.0
 	dad.net_y = s.get_16() / 1000.0
 	dad.net_yaw = s.get_16() / 1000.0
+	dad.net_beam = s.get_16() / 1000.0
 	dad.speed = s.get_16() / 1000.0
 	if s.get_u8() != kids.size():
 		return
 	for k in kids:
 		var f := s.get_u8()
 		k.state = mini(f & 3, COWARD)
-		k.frozen = f & 4
-		k.strikes = (f >> 3) & 3
-		k.toys = (f >> 5) & 7
-		k.spot = mini(s.get_u8() - 1, Room.SPOTS.size() - 1)
+		k.toys = (f >> 2) & 7
 		k.held = s.get_u8()
 		k.nerve = s.get_u8() / 255.0
 		k.hits = s.get_u16()
@@ -695,10 +639,11 @@ func follow(dt: float) -> void:
 	for k in kids:
 		k.pos = k.net_pos if k.pos.distance_to(k.net_pos) > 1.5 else k.pos.lerp(k.net_pos, q)
 		k.yaw = lerp_angle(k.yaw, k.net_yaw, q)
-		k.duck = move_toward(k.duck, 1.0 if k.held & 2 or k.spot >= 0 else 0.0, dt / 0.15)
+		k.duck = move_toward(k.duck, 1.0 if k.held & 2 else 0.0, dt / 0.15)
 	dad.pos = dad.net_pos if dad.pos.distance_to(dad.net_pos) > 2.0 else dad.pos.lerp(dad.net_pos, q)
 	dad.y = lerpf(dad.y, dad.net_y, q)
 	dad.yaw = lerp_angle(dad.yaw, dad.net_yaw, q)
+	dad.beam = lerp_angle(dad.beam, dad.net_beam, q)
 	for t in toys:
 		if t.st == FLYING:
 			t.v.y -= 9.0 * dt

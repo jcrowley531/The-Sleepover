@@ -11,17 +11,14 @@ var dad: Figure
 var aim := Vector2(0.0, 0.2)
 var my_pos := Vector2.ZERO
 var throws := 0
-var hides := 0
 var paused := false
 var _toys: Array[Node3D] = []
 var _was_toy := PackedInt32Array()
 var _was_carry := PackedInt32Array()
 var _was_state := PackedInt32Array()
-var _was_spot := -1
 var _was_phase := -1
 var _was_line := 0
 var _was_note := ""
-var _was_frozen := false
 var _send_t := 0.0
 var _last_state := PackedByteArray()
 var _shake := 0.0
@@ -31,6 +28,7 @@ var _bob := 0.0
 var _last_at := Vector2.ZERO
 var _hand: Node3D
 var _duck := 0.0
+var _lights := 1.0
 var _voice := AudioStreamPlayer3D.new()
 
 
@@ -113,8 +111,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		aim.y = clampf(aim.y - e.relative.y * s, -Sim.MAX_PITCH, Sim.MAX_PITCH)
 	elif e.is_action_pressed("throw"):
 		throws += 1
-	elif e.is_action_pressed("hide"):
-		hides += 1
 	elif e.is_action_pressed("view"):
 		Settings.put("third", not Settings.data.third)
 
@@ -122,7 +118,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _input_now() -> PackedFloat32Array:
 	var v := Vector2.ZERO if paused else Input.get_vector("left", "right", "back", "forward")
 	var held := 0 if paused else (1 if Input.is_physical_key_pressed(KEY_SHIFT) else 0) | (2 if Input.is_physical_key_pressed(KEY_CTRL) else 0)
-	return PackedFloat32Array([v.x, v.y, aim.x, aim.y, throws % 4096, hides % 4096, held])
+	return PackedFloat32Array([v.x, v.y, aim.x, aim.y, throws % 4096, held])
 
 
 # ---- every frame ----
@@ -149,7 +145,7 @@ func _run(dt: float) -> void:
 		if id == 1:
 			inputs[i] = _input_now()
 		elif id != 0:
-			inputs[i] = Net.inputs.get(id, PackedFloat32Array([0, 0, sim.kids[i].yaw, 0, 0, 0, 0]))
+			inputs[i] = Net.inputs.get(id, PackedFloat32Array([0, 0, sim.kids[i].yaw, 0, 0, 0]))
 	sim.step(dt, inputs)
 	if sim.phase == Sim.PLAY and Net.players.size() > Net.slots.filter(func(id): return id != 0).size():
 		if Net.seat_waiting(sim.active().map(func(k): return k.i)):
@@ -173,9 +169,6 @@ func _follow(dt: float) -> void:
 	sim.follow(dt)
 	var k := me()
 	if not k or k.state != Sim.IN:
-		return
-	if k.spot >= 0 or k.frozen:
-		my_pos = k.net_pos
 		return
 	var inp := _input_now()
 	my_pos = sim.move(my_pos, inp[Sim.MX], inp[Sim.MZ], aim.x, int(inp[Sim.HELD]), dt)
@@ -202,7 +195,6 @@ func _listen() -> void:
 		_was_phase = sim.phase
 		match sim.phase:
 			Sim.WARN:
-				_ui("alarm")
 				_stomp_t = 0.0
 			Sim.PLAY:
 				if sim.visit > 0:
@@ -233,20 +225,8 @@ func _listen() -> void:
 				_ui("chicken")
 			elif k.state == Sim.BUSTED:
 				_ui("busted")
-	if m:
-		if m.frozen and not _was_frozen:
-			_ui("busted")
-			_shake = 1.0
-			aim = Vector2(aim.x, 0.1)
-		_was_frozen = m.frozen
-		if m.spot != _was_spot:
-			_ui("rustle")
-			if m.spot >= 0: # look out toward where Dad would stand
-				var to: Vector2 = Room.SPOTS[m.spot].front - Room.SPOTS[m.spot].at
-				aim = Vector2(atan2(-to.x, -to.y), 0.05)
-			else:
-				my_pos = m.pos if Net.is_host() else m.net_pos
-			_was_spot = m.spot
+				if k == m:
+					_shake = 1.0
 
 
 func _draw_people(dt: float) -> void:
@@ -254,22 +234,19 @@ func _draw_people(dt: float) -> void:
 	for i in figures.size():
 		var k := sim.kids[i]
 		var f := figures[i]
-		var snug: bool = k.spot >= 0 and Room.SPOTS[k.spot].snug
 		var first: bool = k == view and not Settings.data.third
 		var at := k.pos if k != me() or Net.is_host() else my_pos
-		f.visible = k.state == Sim.IN and not snug and not first
-		f.tag.visible = k != me()
-		var yaw := k.yaw
-		if k.spot >= 0:
-			var to: Vector2 = Room.SPOTS[k.spot].front - Room.SPOTS[k.spot].at
-			yaw = atan2(-to.x, -to.y)
-		f.pose(Vector3(at.x, 0, at.y), aim.x if k == me() and k.spot < 0 else yaw, dt, k.duck, k.pitch)
+		f.visible = k.state == Sim.IN and not first
+		f.tag.visible = k != me() and sim.phase == Sim.PLAY # no names in the dark
+		f.pose(Vector3(at.x, 0, at.y), aim.x if k == me() else k.yaw, dt, k.duck, k.pitch)
 	dad.visible = sim.phase == Sim.HUNT
 	if dad.visible:
 		dad.pose(Vector3(sim.dad.pos.x, sim.dad.y, sim.dad.pos.y), sim.dad.yaw, dt)
-		dad.torch.rotation.x = -PI / 2 - (0.12 if sim.dad.st != Sim.CHECK else 0.4) + sin(Time.get_ticks_msec() / 260.0) * (0.05 if sim.dad.wait > 0.0 else 0.02)
-		dad.head.rotation.y = sin(Time.get_ticks_msec() / 330.0) * 0.5 if sim.dad.st == Sim.LOOK else 0.0
-
+		var turn := angle_difference(sim.dad.yaw, sim.dad.beam)
+		dad.arms[1].rotation.y = turn
+		dad.head.rotation.y = clampf(turn, -0.9, 0.9)
+		var from := sim.torch_at()
+		dad.torch.global_transform = Transform3D(Basis.looking_at(Sim.torch_dir(sim.dad.beam)), from)
 
 func _draw_toys() -> void:
 	for i in _toys.size():
@@ -320,18 +297,14 @@ func _draw_camera(dt: float) -> void:
 	_duck = move_toward(_duck, want_duck, dt / 0.15)
 	var moved := at.distance_to(_last_at)
 	_last_at = at
-	if moved < 0.5 and k.spot < 0:
+	if moved < 0.5:
 		_bob += moved * 6.0
 	_shake = maxf(0.0, _shake - dt * 1.6)
 	var eye := Vector3(at.x, Sim.EYE - _duck * Sim.DUCK + absf(sin(_bob)) * 0.018, at.y)
-	if k.spot >= 0:
-		eye = Room.SPOTS[k.spot].eye
-	elif k.frozen:
-		eye.y = 0.5
 	var turn := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var third: bool = Settings.data.third or not mine
 	if third:
-		var pivot := eye + Vector3.UP * (0.18 if k.spot < 0 else 0.35)
+		var pivot := eye + Vector3.UP * 0.18
 		var back := turn * Vector3(0.32, 0.1, 2.0)
 		var hit := room.hit(pivot, pivot + back)
 		if not hit.is_empty():
@@ -344,7 +317,7 @@ func _draw_camera(dt: float) -> void:
 	camera.transform = Transform3D(turn, eye + jolt)
 	camera.fov = Settings.data.fov
 	var held := _hand.get_node("alien") as Node3D
-	_hand.visible = mine and not third and k.spot < 0 and not k.frozen and k.state == Sim.IN
+	_hand.visible = mine and not third and k.state == Sim.IN
 	held.visible = k.toys > 0
 	var fling := figures[k.i].throwing
 	_hand.position = Vector3(0.27, -0.23 - absf(sin(_bob)) * 0.01, -0.46) + Vector3(-0.05, 0.16, -0.16) * sin(fling * PI)
@@ -368,12 +341,20 @@ func _draw_mood(dt: float) -> void:
 		if d < 5.0 and _heart_t <= 0.0:
 			_heart_t = 0.55 + d * 0.12
 			_ui("heart")
+	# the lights flicker as he wakes, and go out when he comes down
+	var want := 1.0
+	if sim.phase == Sim.WARN:
+		want = 0.35 + 0.65 * float(fposmod(Time.get_ticks_msec() / 1000.0 * 5.3, 1.0) > 0.4)
+	elif sim.phase == Sim.HUNT:
+		want = 0.0
+	_lights = move_toward(_lights, want, dt * 9.0)
+	room.set_power(_lights)
 	# the sky warms up in the last hour
 	var dawn := smoothstep(0.86, 1.0, sim.clock / Sim.NIGHT)
 	room.env.ambient_light_color = Color("#7d92cc").lerp(Color("#ffb99a"), dawn)
-	room.env.ambient_light_energy = 0.42 + dawn * 0.45
+	room.env.ambient_light_energy = lerpf(0.1, 0.42, _lights) + dawn * 0.3
 	room.moon.light_color = Color("#8fb0ff").lerp(Color("#ffb27a"), dawn)
-	room.moon.light_energy = 0.55 + dawn * 1.1
+	room.moon.light_energy = lerpf(0.3, 0.55, _lights) + dawn * 0.9
 
 
 func _update_hud() -> void:
@@ -382,28 +363,15 @@ func _update_hud() -> void:
 	hud.time = sim.time_text(minf(sim.clock, Sim.NIGHT - 0.01))
 	hud.progress = clampf(sim.clock / Sim.NIGHT, 0, 1)
 	hud.temper = clampf(sim.noise / sim.limit, 0, 1) if sim.phase == Sim.PLAY else 1.0
-	hud.awake = sim.phase != Sim.PLAY
+	hud.awake = sim.phase == Sim.HUNT
 	hud.nerve = k.nerve
 	hud.toys = k.toys
-	hud.strikes = k.strikes
 	hud.playing = k == m
-	hud.hiding = k.spot >= 0
-	hud.snug = k.spot >= 0 and Room.SPOTS[k.spot].snug and not Settings.data.third
-	hud.headline = ""
 	hud.tip = ""
-	if sim.phase == Sim.WARN:
-		hud.headline = "Dad's coming! Hide!"
-		hud.subline = "%d" % ceili(sim.timer)
 	if not m:
 		hud.tip = "Watching. You join in once Dad goes back to bed."
 	elif m.state != Sim.IN:
-		hud.tip = ("Dad sent you to bed." if m.state == Sim.BUSTED else "You chickened out.") + " Watching %s." % sim.who(k.i)
-	elif m.frozen:
-		hud.tip = "Last warning! Stay in bed until he's gone."
-	elif m.spot >= 0:
-		hud.tip = "Hiding %s.  E  Come out" % Room.SPOTS[m.spot].name
-	elif sim.spot_near(my_pos) >= 0:
-		hud.tip = "E  Hide %s" % Room.SPOTS[sim.spot_near(my_pos)].name
+		hud.tip = ("Dad caught you." if m.state == Sim.BUSTED else "You chickened out.") + " Watching %s." % sim.who(k.i)
 	elif sim.phase == Sim.PLAY and m.toys == 0:
 		hud.tip = "Out of aliens! Grab the ones that fall."
 	elif sim.phase == Sim.PLAY and m.hits == 0:
@@ -416,7 +384,7 @@ func _update_hud() -> void:
 func board() -> Array:
 	var list := sim.kids.duplicate()
 	list.sort_custom(func(a, b): return a.i < b.i if a.hits == b.hits else a.hits > b.hits)
-	return list.map(func(k): return [sim.who(k.i), k.hits, "Still up" if k.state == Sim.IN else ("Sent to bed, " if k.state == Sim.BUSTED else "Coward, ") + sim.time_text(k.end_clock), k == me()])
+	return list.map(func(k): return [sim.who(k.i), k.hits, "Still up" if k.state == Sim.IN else ("Caught, " if k.state == Sim.BUSTED else "Coward, ") + sim.time_text(k.end_clock), k == me()])
 
 
 # ---- effects ----

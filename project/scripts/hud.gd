@@ -15,32 +15,17 @@ var temper := 0.0
 var awake := false
 var nerve := 1.0
 var toys := 3
-var strikes := 0
 var playing := true
-var hiding := false
-var snug := false
-var headline := ""
-var subline := ""
 var tip := ""
 var board := []
 var notes := []
 var _said := ""
 var _said_at := -9999
-var _peek := GradientTexture2D.new()
 
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_preset(PRESET_FULL_RECT)
-	var g := Gradient.new()
-	g.offsets = [0.0, 0.52, 0.8, 1.0]
-	g.colors = [Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0.01, 0.01, 0.03, 0.94), Color(0.01, 0.01, 0.03, 1)]
-	_peek.gradient = g
-	_peek.fill = GradientTexture2D.FILL_RADIAL
-	_peek.fill_from = Vector2(0.5, 0.5)
-	_peek.fill_to = Vector2(1.0, 0.5)
-	_peek.width = 512
-	_peek.height = 256
 
 
 func clear() -> void:
@@ -93,9 +78,7 @@ func _draw_alien(at: Vector2, r: float, c: Color) -> void:
 func _draw() -> void:
 	var mid := size / 2
 	var now := Time.get_ticks_msec()
-	if snug:
-		draw_texture_rect(_peek, Rect2(-size * 0.12, size * 1.24), false)
-	elif playing and not hiding:
+	if playing:
 		draw_circle(mid, 3.5, Color(0, 0, 0, 0.5), true, -1, true)
 		draw_circle(mid, 2.2, Color.WHITE, true, -1, true)
 	# the night, from midnight to sunrise
@@ -108,7 +91,7 @@ func _draw() -> void:
 	# Dad's temper
 	var pulse := 0.5 + 0.5 * sin(now / 110.0)
 	var hot := GREEN.lerp(LAMP, clampf(temper * 2.0, 0, 1)).lerp(RED, clampf(temper * 2.0 - 1.0, 0, 1))
-	_text(font, Vector2(28, 44), "Dad is awake!" if awake else "Dad's temper", 21, RED.lerp(Color.WHITE, pulse) if awake else Color.WHITE)
+	_text(font, Vector2(28, 44), "Dad's temper", 21, RED.lerp(Color.WHITE, pulse) if awake else Color.WHITE)
 	_bar(Rect2(28, 56, 230, 18), temper, RED.lerp(LAMP, pulse) if awake else hot)
 	# you
 	var low := size.y - 34
@@ -117,16 +100,11 @@ func _draw() -> void:
 		_bar(Rect2(98, low - 73, 200, 18), nerve, GREEN if nerve > 0.5 else (LAMP if nerve > 0.3 else RED))
 		for i in Sim.TOYS:
 			_draw_alien(Vector2(46 + i * 44, low - 10), 13, GREEN if i < toys else Color(1, 1, 1, 0.16))
-		var left := Sim.CHANCES - strikes
-		_text(font, Vector2(172, low), "Last chance!" if left == 1 else "%d chances" % left, 21, LAMP if left == 1 else Color.WHITE)
 	if nerve < 0.3 and playing and not awake:
 		_text(title_font, Vector2(mid.x, size.y * 0.3), "Stick an alien, or you're a coward!", 34, RED.lerp(LAMP, pulse), 1)
 	if not board.is_empty():
 		_draw_board()
 		return
-	if headline != "":
-		_text(title_font, Vector2(mid.x, size.y * 0.25), headline, 62, RED.lerp(LAMP, pulse), 1)
-		_text(title_font, Vector2(mid.x, size.y * 0.25 + 70), subline, 62, Color.WHITE, 1)
 	if now - _said_at < 2600:
 		var w := font.get_string_size("Dad: " + _said, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		_panel(Rect2(mid.x - w / 2 - 20, size.y - 196, w + 40, 48), DARK)

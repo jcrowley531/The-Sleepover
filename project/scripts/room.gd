@@ -14,32 +14,28 @@ const STAIR_HIGH := -5.2
 const RADIUS := 0.24
 const STEP := 0.4
 
-## Where kids can hide. at: where the kid is. front: where Dad stands to check. eye: what the kid peeks from.
-## snug spots cover you completely; in the others you are crouched behind something.
-const SPOTS: Array[Dictionary] = [
-	{name = "behind the couch", at = Vector2(-0.6, 1.75), front = Vector2(1.55, 2.2), eye = Vector3(-0.6, 0.98, 1.55), snug = false},
-	{name = "under the coffee table", at = Vector2(-0.6, -1.45), front = Vector2(-0.6, -2.6), eye = Vector3(-0.6, 0.3, -1.95), snug = true},
-	{name = "behind the armchair", at = Vector2(-4.75, -1.85), front = Vector2(-4.2, -3.0), eye = Vector3(-4.75, 0.98, -1.95), snug = false},
-	{name = "in the blanket fort", at = Vector2(-4.7, 3.7), front = Vector2(-3.1, 2.5), eye = Vector3(-3.95, 0.55, 3.1), snug = true},
-	{name = "in the toy chest", at = Vector2(-6.45, 0.9), front = Vector2(-5.5, 0.9), eye = Vector3(-6.15, 0.78, 0.9), snug = true},
-	{name = "beside the grandfather clock", at = Vector2(-6.55, -5.05), front = Vector2(-5.5, -4.2), eye = Vector3(-6.3, 0.95, -4.75), snug = false},
-	{name = "behind the left curtain", at = Vector2(-1.75, 5.2), front = Vector2(-1.75, 4.1), eye = Vector3(-1.75, 1.0, 4.9), snug = true},
-	{name = "behind the right curtain", at = Vector2(3.55, 5.2), front = Vector2(3.55, 4.1), eye = Vector3(3.55, 1.0, 4.9), snug = true},
-	{name = "in the beanbag pile", at = Vector2(3.1, -4.55), front = Vector2(2.6, -3.0), eye = Vector3(2.95, 0.7, -3.75), snug = true},
-	{name = "in the laundry basket", at = Vector2(6.3, 4.8), front = Vector2(5.4, 4.0), eye = Vector3(6.05, 0.92, 4.55), snug = true},
-	{name = "under the side table", at = Vector2(3.1, 1.6), front = Vector2(4.2, 2.3), eye = Vector3(3.6, 0.42, 1.95), snug = true},
-	{name = "in the cupboard under the stairs", at = Vector2(6.1, -3.9), front = Vector2(4.75, -3.9), eye = Vector3(5.5, 0.95, -3.9), snug = true}]
+## Places Dad may walk to on a visit, to shine his flashlight around.
+const POSTS: Array[Vector2] = [Vector2(1.55, 2.2), Vector2(-0.6, -2.7), Vector2(-3.6, -3.2), Vector2(-2.9, 2.2), Vector2(-5.4, 1.2), Vector2(-5.5, -4.1),
+	Vector2(-1.75, 4.5), Vector2(3.3, 4.4), Vector2(2.75, -2.3), Vector2(-6.5, 2.5), Vector2(-3.3, 4.95), Vector2(5.2, 3.7), Vector2(4.5, 2.6), Vector2(4.7, -3.9), Vector2(-2.9, -0.4), Vector2(1.8, 0.6), Vector2(4.6, -0.4)]
+## Places only kids fit into: the blanket fort and the cupboard under the stairs.
+const NOOKS: Array[Rect2] = [Rect2(-5.9, 2.6, 2.3, 2.3), Rect2(5.5, -4.5, 1.5, 1.25)]
 ## Sleeping bags, and where everyone starts.
-const BEDS: Array[Vector2] = [Vector2(1.5, -1.2), Vector2(2.7, -1.2), Vector2(-2.6, -2.9), Vector2(1.5, 0.2), Vector2(2.7, 0.2), Vector2(-3.0, 1.6), Vector2(-2.9, -0.2), Vector2(0.9, 3.4)]
+const BEDS: Array[Vector2] = [Vector2(1.5, -1.2), Vector2(2.7, -1.2), Vector2(-2.6, -2.9), Vector2(1.5, 0.2), Vector2(2.7, 0.2), Vector2(-3.0, 1.6), Vector2(-2.9, -0.2), Vector2(0.3, 4.3)]
 const BAG_COLOR := ["#d8504a", "#3f7fc4", "#e0a02e", "#4fa36a", "#9a5fc0", "#e07fae", "#3fa8a8", "#8a8f3c"]
 
 var solids: Array[AABB] = []
 var nav := AStar2D.new()
+var adult_nav := AStar2D.new()     # the same, without the nooks
 var tv_light := OmniLight3D.new()
 var lamp := Node3D.new()           # the ceiling light, which shakes when Dad stomps
 var moon := DirectionalLight3D.new()
 var env := Environment.new()
 var b := MapBuilder.new()
+var exposure := {}                 # walking point -> share of Dad's places it can be seen from
+var power := 1.0                   # 1 = lights on, 0 = off
+var _outside := MapBuilder.new()   # moon and stars, which stay lit
+var _lamps: Array = []             # [light, its full brightness]
+var _glow: StandardMaterial3D
 var _body := StaticBody3D.new()
 
 
@@ -51,7 +47,15 @@ func _ready() -> void:
 	_hideouts()
 	_bags()
 	_lights()
+	_glow = load("res://assets/materials/glow.tres").duplicate()
 	b.finish(self)
+	for m in find_children("*", "MeshInstance3D", true, false): # everything electric shares one glow, so it can be switched off
+		if m.material_override == load("res://assets/materials/glow.tres"):
+			m.material_override = _glow
+		for k in m.mesh.get_surface_count():
+			if m.mesh.surface_get_material(k) == load("res://assets/materials/glow.tres"):
+				m.set_surface_override_material(k, _glow)
+	_outside.finish(self, false)
 	_routes()
 
 
@@ -65,6 +69,16 @@ func _solid(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float) ->
 	s.size = box.size
 	c.shape = s
 	c.position = box.get_center()
+	_body.add_child(c)
+
+
+## Blocks light and toys, but a kid can push through: blankets and cushions at an angle.
+func _screen(size: Vector3, at: Transform3D) -> void:
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = size
+	c.shape = s
+	c.transform = at
 	_body.add_child(c)
 
 
@@ -85,10 +99,15 @@ func walk(p: Vector2, d: Vector2) -> Vector2:
 	return p
 
 
-func _clear(a: Vector2, c: Vector2) -> bool:
+func _in_nook(p: Vector2) -> bool:
+	return NOOKS.any(func(n): return n.grow(0.2).has_point(p))
+
+
+func _clear(a: Vector2, c: Vector2, adult := false) -> bool:
 	var n := ceili(a.distance_to(c) / 0.15)
 	for i in range(0, n + 1):
-		if stuck(a.lerp(c, float(i) / maxi(1, n)), RADIUS + 0.02):
+		var p := a.lerp(c, float(i) / maxi(1, n))
+		if stuck(p, RADIUS + 0.02) or adult and _in_nook(p):
 			return false
 	return true
 
@@ -96,8 +115,7 @@ func _clear(a: Vector2, c: Vector2) -> bool:
 func _routes() -> void:
 	var at := {}
 	var extra := [STAIR_FOOT]
-	for s in SPOTS:
-		extra.append(s.front)
+	extra.append_array(POSTS)
 	var x := -X + STEP
 	while x < X:
 		var z := -Z + STEP
@@ -116,18 +134,45 @@ func _routes() -> void:
 				for j: int in at.get(c + Vector2i(dx, dz), []):
 					if j > i and extra[i].distance_to(extra[j]) < 0.6 and _clear(extra[i], extra[j]):
 						nav.connect_points(i, j)
+	for i in extra.size():
+		if not _in_nook(extra[i]):
+			adult_nav.add_point(i, extra[i])
+	for i in adult_nav.get_point_ids():
+		for j in nav.get_point_connections(i):
+			if adult_nav.has_point(j) and _clear(extra[i], extra[j], true):
+				adult_nav.connect_points(i, j)
 
 
-func route(from: Vector2, to: Vector2) -> PackedVector2Array:
-	var p := nav.get_point_path(nav.get_closest_point(from), nav.get_closest_point(to))
+func route(from: Vector2, to: Vector2, adult := false) -> PackedVector2Array:
+	var n := adult_nav if adult else nav
+	var p := n.get_point_path(n.get_closest_point(from), n.get_closest_point(to))
 	if p.is_empty():
 		return p
-	if not stuck(to):
+	if not stuck(to) and not (adult and _in_nook(to)):
 		p.append(to)
 	var k := 0 # cut the corner to the furthest point in a straight, open line
-	while k + 1 < p.size() and k < 14 and _clear(from, p[k + 1]):
+	while k + 1 < p.size() and k < 14 and _clear(from, p[k + 1], adult):
 		k += 1
 	return p.slice(k)
+
+
+## Works out how good each place is to crouch in. Needs the walls to be in place, so it runs on first use.
+func _rate_cover() -> void:
+	for i in nav.get_point_ids():
+		var p := nav.get_point_position(i)
+		var n := 0.0
+		for q in POSTS:
+			if q.distance_to(p) < 1.0:
+				n += 1.0
+			elif q.distance_to(p) < 8.5 and sees(Vector3(q.x, 1.15, q.y), Vector3(p.x, 0.62, p.y)):
+				n += 1.0
+		exposure[i] = n / POSTS.size()
+
+
+func cover_at(p: Vector2) -> float:
+	if exposure.is_empty():
+		_rate_cover()
+	return 1.0 - exposure[nav.get_closest_point(p)]
 
 
 func open_spot() -> Vector2:
@@ -195,7 +240,7 @@ func _shell() -> void:
 		b.cube("plaster", c - 0.9, c + 0.9, Z, Z + 0.2, 0.0, 0.8, WALL)
 		b.cube("plaster", c - 0.9, c + 0.9, Z, Z + 0.2, 2.35, H, WALL)
 		b.cube("glass", c - 0.9, c + 0.9, Z + 0.12, Z + 0.14, 0.8, 2.35, Color("#1c2c50"))
-		b.cube("glow", c - 0.86, c + 0.86, Z + 0.1, Z + 0.115, 0.84, 2.31, Color("#22335c"))
+		_outside.cube("glow", c - 0.86, c + 0.86, Z + 0.1, Z + 0.115, 0.84, 2.31, Color("#22335c"))
 		for q in [c - 0.9, c, c + 0.9]:
 			b.cube("matte", q - 0.035, q + 0.035, Z + 0.02, Z + 0.1, 0.8, 2.35, TRIM)
 		for y in [0.8, 1.6, 2.35]:
@@ -203,9 +248,9 @@ func _shell() -> void:
 		b.cube("matte", c - 1.0, c + 1.0, Z - 0.1, Z + 0.05, 0.74, 0.8, TRIM)
 		from = c + 0.9
 	b.cube("plaster", from, X, Z, Z + 0.2, 0.0, H, WALL)
-	b.egg("glow", Vector3(0.34, 0.34, 0.01), Color("#f4f0d8"), Vector3(2.75, 1.98, Z + 0.09)) # the moon
+	_outside.egg("glow", Vector3(0.34, 0.34, 0.01), Color("#f4f0d8"), Vector3(2.75, 1.98, Z + 0.09)) # the moon
 	for k in 9:
-		b.cube("glow", -1.4 + k * 0.19, -1.385 + k * 0.19, Z + 0.09, Z + 0.1, 1.2 + fposmod(k * 0.37, 1.0), 1.215 + fposmod(k * 0.37, 1.0), Color("#dfe6ff"))
+		_outside.cube("glow", -1.4 + k * 0.19, -1.385 + k * 0.19, Z + 0.09, Z + 0.1, 1.2 + fposmod(k * 0.37, 1.0), 1.215 + fposmod(k * 0.37, 1.0), Color("#dfe6ff"))
 	b.cube("wood", -X, X, Z - 0.03, Z, 0.0, 0.74, TRIM)
 	# pictures
 	for p in [[-6.98, 2.9, "#e9c98a", "#3f6f7f"], [-6.98, -2.6, "#a9c7d6", "#4f7a4a"]]:
@@ -221,21 +266,28 @@ func _stairs() -> void:
 		var z0 := z1 - (STAIR_LOW - STAIR_HIGH) / n
 		var y := (i + 1) * UP / n
 		b.cube("wood", 5.62, X, z0 - 0.03, z1, y - 0.05, y, Color("#9a6a40"))
-		b.cube("wood", 5.62, X, z0, z1, 0.0 if i > 4 else 0.0, y - 0.05, TRIM)
+		b.cube("wood", 5.62, X, z0, z1, 1.96 if z1 > -4.4 and z0 < -3.3 else 0.0, y - 0.05, TRIM)
 		b.cube("cloth", 5.95, 6.65, z0 - 0.035, z1, y - 0.045, y + 0.012, Color("#7a2f36"))
 		b.cube("wood", 5.6, 5.65, (z0 + z1) / 2 - 0.02, (z0 + z1) / 2 + 0.02, y, y + 0.8, TRIM)
 	var rise := atan2(UP, STAIR_LOW - STAIR_HIGH)
 	b.box("wood", Vector3(0.08, 0.07, 6.9), OAK, Vector3(5.62, UP / 2 + 0.95, (STAIR_LOW + STAIR_HIGH) / 2), Basis(Vector3.RIGHT, rise))
 	b.cube("wood", 5.54, 5.7, STAIR_LOW - 0.1, STAIR_LOW + 0.06, 0.0, 1.15, OAK)
 	b.egg("wood", Vector3(0.2, 0.2, 0.2), OAK, Vector3(5.62, 1.22, STAIR_LOW - 0.02))
-	b.cube("plaster", 5.58, 5.62, STAIR_HIGH, -1.5, 0.0, 1.4, WALL)
-	_solid(5.56, X, -Z, STAIR_LOW, 0.0, 1.25)
-	_solid(5.56, X, -Z, -1.6, 1.25, H)
-	# cupboard door, left slightly open
-	b.cube("wood", 5.52, 5.57, -4.45, -3.3, 0.0, 1.95, TRIM)
-	b.cube("matte", 5.505, 5.53, -4.35, -3.4, 0.05, 1.86, Color("#20222c"))
-	b.box("wood", Vector3(0.05, 1.8, 0.92), Color("#cfc6b2"), Vector3(5.3, 0.93, -3.02), Basis(Vector3.UP, 0.62))
-	b.ball("metal", 0.035, Color("#d9b64a"), Vector3(5.05, 0.95, -2.72))
+	b.cube("plaster", 5.58, 5.62, STAIR_HIGH - 0.3, -4.5, 0.0, H, WALL)
+	b.cube("plaster", 5.58, 5.62, -3.25, -1.5, 0.0, 1.4, WALL)
+	b.cube("plaster", 5.58, 5.62, -4.5, -3.25, 1.9, H, WALL)
+	# the cupboard under the stairs: open, dark and just big enough for a kid or two
+	for z in [-4.52, -3.27]:
+		b.cube("wood", 5.5, 5.66, z - 0.05, z + 0.05, 0.0, 1.95, TRIM)
+		b.cube("wood", 5.66, X, z - 0.03, z + 0.03, 0.0, 1.95, Color("#5a4a3a"))
+	b.cube("wood", 5.5, 5.66, -4.57, -3.22, 1.88, 1.98, TRIM)
+	b.box("wood", Vector3(0.05, 1.8, 1.1), Color("#cfc6b2"), Vector3(5.28, 0.93, -2.78), Basis(Vector3.UP, 0.5))
+	b.ball("metal", 0.035, Color("#d9b64a"), Vector3(5.0, 0.95, -2.35))
+	b.cylinder("wood", 0.02, 0.02, 1.3, OAK, Vector3(6.8, 0.65, -4.3), Basis(Vector3.RIGHT, 0.12)) # a broom
+	_solid(5.56, X, -Z, -4.5, 0.0, H)
+	_solid(5.56, X, -3.28, STAIR_LOW, 0.0, 1.25)
+	_solid(5.56, X, -3.28, -1.6, 1.25, H)
+	_solid(5.56, X, -4.5, -3.28, 1.95, H)
 
 
 func _furniture() -> void:
@@ -288,10 +340,11 @@ func _furniture() -> void:
 func _hideouts() -> void:
 	# blanket fort: a sheet over two chairs, with fairy lights
 	var sheet := Color("#c9a7d8")
-	var ridge := Vector3(-5.0, 1.45, 3.9)
 	b.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-38)), Vector3(-4.75, 0, 3.75))
 	for s in [-1.0, 1.0]:
 		b.box("cloth", Vector3(1.5, 0.03, 2.2), sheet if s > 0 else Color("#e0c48a"), Vector3(s * 0.55, 0.72, 0.1), Basis(Vector3.FORWARD, s * 0.95))
+		_screen(Vector3(1.5, 0.05, 2.2), b.place * Transform3D(Basis(Vector3.FORWARD, s * 0.95), Vector3(s * 0.55, 0.72, 0.1)))
+	_screen(Vector3(1.5, 0.8, 0.06), b.place * Transform3D(Basis.IDENTITY, Vector3(0, 0.4, 1.18)))
 	b.gable("cloth", 1.02, 1.36, Color("#b592c6"), Vector3(0, 0.0, 1.18), 0.0)
 	b.limb("wood", Vector3(0, 1.36, -1.05), Vector3(0, 1.36, 1.2), 0.025, OAK)
 	b.egg("cloth", Vector3(1.5, 0.3, 1.5), Color("#5a78b0"), Vector3(0, 0.05, 0.2))
@@ -299,7 +352,6 @@ func _hideouts() -> void:
 	for k in 11:
 		b.ball("glow", 0.028, Color(["#ffd27a", "#ff9d8a", "#9ad8ff"][k % 3]), Vector3(-1.02 + k * 0.204, 1.36 - absf(k - 5) * 0.262 + 0.02, -1.02))
 	b.place = Transform3D.IDENTITY
-	_solid(ridge.x - 0.95, ridge.x + 0.75, ridge.z - 0.65, ridge.z + 0.95, 0.0, 1.2)
 	# toy chest with the lid propped open
 	b.cube("wood", -6.95, -6.1, 0.3, 1.5, 0.0, 0.62, Color("#3f7fc4"))
 	b.cube("matte", -6.88, -6.17, 0.37, 1.43, 0.6, 0.63, Color("#16202e"))
@@ -324,12 +376,47 @@ func _hideouts() -> void:
 	for c in [[-0.6, [-1.75, 0.55]], [2.4, [1.3, 3.55]]]:
 		b.limb("metal", Vector3(c[0] - 1.6, 2.55, 5.3), Vector3(c[0] + 1.6, 2.55, 5.3), 0.02, Color("#b08a4a"))
 		for q in c[1]:
-			var fat: bool = q in [-1.75, 3.55]
 			for k in 7:
 				var a := (k - 3) * 0.125
-				b.limb("cloth", Vector3(q + a, 0.06, 5.26 - (0.24 * cos(a * 3.4) if fat else 0.03 * (k % 2))), Vector3(q + a * 0.8, 2.5, 5.28), 0.075, Color("#8f3b48") if k % 2 else Color("#a04653"))
-	_solid(-2.2, -1.3, 4.95, Z, 0.0, 2.5)
-	_solid(3.1, 4.0, 4.95, Z, 0.0, 2.5)
+				b.limb("cloth", Vector3(q + a, 0.06, 5.26 - 0.03 * (k % 2)), Vector3(q + a * 0.8, 2.5, 5.28), 0.075, Color("#8f3b48") if k % 2 else Color("#a04653"))
+	# a wall of couch cushions
+	for k in 3:
+		for y in 2:
+			b.egg("cloth", Vector3(0.84, 0.5, 0.42), Color("#5f74a8") if (k + y) % 2 else Color("#4a5f92"), Vector3(-2.2 + k * 0.72 + y * 0.1, 0.24 + y * 0.42, 3.15), Basis(Vector3.BACK, (k - 1) * 0.06))
+	_solid(-2.55, -0.35, 2.95, 3.35, 0.0, 0.86)
+	# toy castle
+	var stone := Color("#9a94b8")
+	b.cube("matte", 1.15, 2.05, -3.55, -2.85, 0.0, 0.72, stone)
+	for q in [[1.15, -3.55], [2.05, -3.55], [1.15, -2.85], [2.05, -2.85]]:
+		b.cylinder("matte", 0.15, 0.15, 0.98, stone.lightened(0.12), Vector3(q[0], 0.49, q[1]))
+		b.cylinder("matte", 0.2, 0.0, 0.26, Color("#d8504a"), Vector3(q[0], 1.11, q[1]))
+	for k in 5:
+		b.cube("matte", 1.24 + k * 0.165, 1.33 + k * 0.165, -2.87, -2.81, 0.72, 0.82, stone)
+		b.cube("matte", 1.24 + k * 0.165, 1.33 + k * 0.165, -3.59, -3.53, 0.72, 0.82, stone)
+	b.cube("matte", 1.45, 1.75, -2.86, -2.82, 0.0, 0.4, Color("#5a3520"))
+	_solid(1.02, 2.18, -3.68, -2.72, 0.0, 0.84)
+	# sheets on a drying rack
+	for x in [0.95, 2.65]:
+		b.limb("wood", Vector3(x, 0.0, 3.6), Vector3(x, 1.25, 3.9), 0.018, OAK)
+		b.limb("wood", Vector3(x, 0.0, 4.2), Vector3(x, 1.25, 3.9), 0.018, OAK)
+	b.limb("wood", Vector3(0.95, 1.25, 3.9), Vector3(2.65, 1.25, 3.9), 0.02, OAK)
+	for k in 3:
+		b.cube("cloth", 0.99 + k * 0.55, 1.5 + k * 0.55, 3.86, 3.94, 0.1, 1.27, Color(["#e9e4d6", "#9ab4d8", "#e0b0b8"][k]))
+	_solid(0.92, 2.68, 3.78, 4.02, 0.0, 1.27)
+	# play kitchen
+	b.cube("wood", -4.75, -3.75, -4.35, -3.9, 0.0, 0.62, Color("#4fa36a"))
+	b.cube("wood", -4.8, -3.7, -4.4, -3.86, 0.62, 0.67, Color("#efe7d6"))
+	b.cube("wood", -4.75, -3.75, -4.38, -4.3, 0.67, 1.1, Color("#4fa36a"))
+	for x in [-4.5, -4.2]:
+		b.cylinder("gloss", 0.09, 0.09, 0.02, Color("#2b2d33"), Vector3(x, 0.68, -4.1))
+	b.cube("gloss", -4.6, -4.15, -3.9, -3.88, 0.12, 0.5, Color("#2b2d33"))
+	b.cylinder("gloss", 0.08, 0.07, 0.1, Color("#d8504a"), Vector3(-4.5, 0.74, -4.1))
+	_solid(-4.8, -3.7, -4.4, -3.86, 0.0, 1.0)
+	# moving boxes
+	for q in [[4.0, -1.7, 0.95, 0.62, 0.0, 0.1], [4.05, -1.72, 0.7, 0.45, 0.62, 0.35], [3.35, -1.3, 0.6, 0.55, 0.0, -0.3]]:
+		b.box("matte", Vector3(q[2], q[3], q[2]), Color("#b98d5a"), Vector3(q[0], q[4] + q[3] / 2, q[1]), Basis(Vector3.UP, q[5]))
+		b.box("matte", Vector3(q[2] + 0.005, q[3] + 0.005, 0.07), Color("#d9c08a"), Vector3(q[0], q[4] + q[3] / 2, q[1]), Basis(Vector3.UP, q[5]))
+	_solid(3.45, 4.55, -2.25, -1.2, 0.0, 1.05)
 	# beanbags
 	for q in [[2.5, -4.7, 1.1, "#4fa36a"], [3.6, -4.75, 1.15, "#e0a02e"], [3.1, -4.05, 1.05, "#9a5fc0"], [3.05, -4.75, 0.95, "#d8504a"]]:
 		b.egg("cloth", Vector3(q[2], 0.72, q[2]), Color(q[3]), Vector3(q[0], 0.26 if q[3] != "#d8504a" else 0.62, q[1]))
@@ -402,6 +489,7 @@ func _lights() -> void:
 		l.omni_range = q[5]
 		l.omni_attenuation = 1.1
 		add_child(l)
+		_lamps.append([l, q[4]])
 	# ceiling light, switched off
 	lamp.position = Vector3(-0.6, H, 2.6)
 	add_child(lamp)
@@ -416,5 +504,15 @@ var _t := 0.0
 
 func _process(dt: float) -> void: # the TV flickers
 	_t += dt
-	tv_light.light_energy = 1.3 + 0.35 * sin(_t * 7.3) * sin(_t * 2.9) + 0.25 * sin(_t * 13.0 + sin(_t * 3.0) * 4.0)
+	tv_light.light_energy = power * (1.3 + 0.35 * sin(_t * 7.3) * sin(_t * 2.9) + 0.25 * sin(_t * 13.0 + sin(_t * 3.0) * 4.0))
 	tv_light.light_color = Color("#7fb8ff").lerp(Color("#c9a0ff"), 0.5 + 0.5 * sin(_t * 0.7))
+
+
+## Turns every lamp and the TV up or down together. 0 leaves only the moon.
+func set_power(level: float) -> void:
+	power = level
+	for l in _lamps:
+		l[0].light_energy = l[1] * level
+		l[0].visible = level > 0.01
+	tv_light.visible = level > 0.01
+	_glow.albedo_color = Color(1.5, 1.5, 1.5) * level + Color(0.03, 0.03, 0.045) * (1.0 - level)

@@ -77,6 +77,7 @@ func _clear_night() -> void:
 	hud.visible = false
 	for a in _show:
 		a.visible = true
+	room.set_power(1.0)
 	room.env.ambient_light_color = Color("#7d92cc")
 	room.env.ambient_light_energy = 0.42
 	room.moon.light_color = Color("#8fb0ff")
@@ -93,7 +94,7 @@ func _ended(won: bool) -> void:
 	if k and k.state == Sim.COWARD:
 		title = "You chickened out!"
 	elif k and k.state == Sim.BUSTED:
-		title = "Busted!"
+		title = "Caught!"
 	elif not k:
 		title = "The night is over."
 	var rows := night.board()
