@@ -19,7 +19,7 @@ func _initialize():
 		s.dad.wait = 0; s.dad.stops = 0; s.dad.st = 4; s.dad.path = PackedVector2Array(); s.dad.pos = Vector2(6.28, -5.5); await secs(3.5); say("phase %d visit %d names %s" % [s.phase, s.visit, N.names]); await secs(1)
 		s.clock = 389; await secs(3); say("connected still %d" % N.players.size()); main.menu.open("lobby"); N.start_match(); await secs(1); say("second night running %s" % N.running); await secs(1); N.leave("")
 	else:
-		await secs(1.5 if role == "bobby" else 9.0); N.me = {name = "Bobby" if role == "bobby" else "Larry"}; N.join_direct("127.0.0.1"); await secs(1.2)
+		await secs(1.5 if role == "bobby" else 9.0); N.me = {name = "Bobby" if role == "bobby" else "Larry"}; N.join_direct("127.0.0.1"); await secs(1.2); say("SCREEN '%s' players %d running %s" % [main.menu.screen, N.players.size(), N.running])
 		while not main.night: await process_frame
 		var v = main.night; var s = v.sim; await secs(.3)
 		if role == "bobby":

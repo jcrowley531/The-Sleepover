@@ -6,7 +6,7 @@ signal resume_pressed
 signal leave_match_pressed
 
 ## Shown on the main menu. tools/publish.sh fills this in.
-const NEWS := "Dad searches properly now and checks the corners. His legs stay in his robe."
+const NEWS := "Accepting a Steam invite now takes you straight to the lobby."
 const INK := Color("#0b0a0c")
 const PAPER := Color("#d9d2c0")
 const GREEN := Color("#9fd07a")
@@ -36,7 +36,7 @@ func _ready() -> void:
 	_panel.set_anchors_preset(PRESET_LEFT_WIDE)
 	_panel.custom_minimum_size.x = 560
 	add_child(_panel)
-	Net.lobby_changed.connect(func(): if screen == "lobby": open("lobby"))
+	Net.lobby_changed.connect(_lobby_news)
 
 
 func _make_theme() -> Theme:
@@ -166,6 +166,12 @@ func _click() -> void:
 	p.finished.connect(p.queue_free)
 	add_child(p)
 	p.play()
+
+
+## Follows the connection: a Steam invite can be accepted on any screen, and should lead to the lobby.
+func _lobby_news() -> void:
+	if screen == "lobby" or Net.mode in ["steam", "direct"] and not Net.running and screen in ["main", "join", "settings"]:
+		open("lobby")
 
 
 # ---- screens ----
