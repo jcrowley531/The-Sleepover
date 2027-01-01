@@ -5,7 +5,9 @@ func _initialize():
 	var main = load("res://scenes/main.tscn").instantiate(); root.add_child(main)
 	while main.menu.screen != "main": await process_frame
 	for n in 2:
-		root.get_node("Net").play_solo(); await create_timer(2.5).timeout
+		root.get_node("Net").play_solo()
+		while not main.night: await process_frame
+		await create_timer(2.5).timeout
 		var s = main.night.sim; s.noise = 99
 		while s.phase != 2: s.kids[0].nerve = 1.0; await process_frame
 		print("fell dark; drone %.0f dB, breathing %s" % [main._drone.volume_db, main.night._breath.playing])

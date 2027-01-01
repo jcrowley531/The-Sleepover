@@ -30,6 +30,10 @@ var lobby_id := 0
 var _try := 0                  # which connection attempt a timeout belongs to
 
 
+var room_kind := ""             # the room this night is in
+var _rooms := []                # rooms still to come
+
+
 func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_peer_left)
 	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, me.name, Updater.build))
@@ -167,7 +171,7 @@ func _hello(who: String, version: int) -> void:
 	players[id] = {name = clean_name(who)}
 	_share_lobby()
 	if running and is_new: # watches until Dad is back in bed, then takes over a computer kid
-		_begin.rpc_id(id, slots, names)
+		_begin.rpc_id(id, slots, names, room_kind)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -208,6 +212,12 @@ func _peer_left(id: int) -> void:
 func start_match() -> void:
 	if not is_host():
 		return
+	if _rooms.is_empty(): # every room comes up once before any repeats, and never twice in a row
+		_rooms = Room.KINDS.duplicate()
+		_rooms.shuffle()
+		if _rooms[-1] == room_kind:
+			_rooms.reverse()
+	room_kind = _rooms.pop_back()
 	slots = players.keys().slice(0, Sim.COUNT)
 	while fill and slots.size() < 4: # a sleepover needs at least four
 		slots.append(0)
@@ -215,7 +225,7 @@ func start_match() -> void:
 	inputs = {}
 	running = true
 	if mode != "solo":
-		_begin.rpc(slots, names)
+		_begin.rpc(slots, names, room_kind)
 	match_started.emit()
 
 
@@ -241,7 +251,8 @@ func _send_roster() -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _begin(s: Array, n: Array) -> void:
+func _begin(s: Array, n: Array, where: String) -> void:
+	room_kind = where if where in Room.KINDS else "living"
 	slots = s
 	names = n
 	latest = PackedByteArray()

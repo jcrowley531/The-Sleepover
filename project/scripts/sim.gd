@@ -12,7 +12,7 @@ enum {MX, MZ, YAW, PITCH, THROW, HELD, INPUTS}
 const COUNT := 8               # most kids in one night
 const NIGHT := 390.0           # seconds from midnight to 6 AM
 const TOYS := 3                # each kid's sticky aliens at the start, and the most one can carry
-const NERVE_TIME := 25.0       # seconds without sticking an alien before you're a coward
+const NERVE_TIME := 16.0       # seconds without sticking an alien before you're a coward
 const NERVE_HIT := 0.5
 const WALK_SPEED := 2.7
 const RUN_SPEED := 4.0
@@ -35,6 +35,7 @@ class Kid:
 	var toys := TOYS
 	var nerve := 1.0
 	var hits := 0
+	var thrown := 0
 	var held := 0
 	var duck := 0.0
 	var state := IN
@@ -101,7 +102,7 @@ func _init(r: Room, how_many: int) -> void:
 	for i in how_many:
 		var k := Kid.new()
 		k.i = i
-		k.pos = Room.BEDS[i]
+		k.pos = room.beds[i]
 		k.net_pos = k.pos
 		k.yaw = 0.0
 		kids.append(k)
@@ -233,6 +234,7 @@ func _throw(k: Kid) -> void:
 	if not t:
 		return
 	k.toys -= 1
+	k.thrown += 1
 	k.cool = 0.35
 	t.st = FLYING
 	t.by = k.i
@@ -432,8 +434,8 @@ func _next_stop() -> void:
 		hunch = left.pick_random().pos
 	var best := -1.0
 	var to := dad.pos
-	for n in Room.POSTS.size():
-		var p := Room.POSTS[n]
+	for n in room.posts.size():
+		var p: Vector2 = room.posts[n]
 		var far := p.distance_to(dad.pos)
 		if far < 1.0:
 			continue
@@ -594,14 +596,14 @@ func _bot_play(k: Kid, dt: float) -> void:
 	if k.toys > 0:
 		var roomy := absf(k.pos.x) < 5.6 and absf(k.pos.y) < 4.2 and not room.over_stairs(k.pos.x + 1.2, k.pos.y - 1.2)
 		if not roomy and k.path.is_empty(): # too close to a wall for a clean throw
-			k.path = room.route(k.pos, Room.BEDS[randi() % Room.BEDS.size()])
+			k.path = room.route(k.pos, room.beds[randi() % room.beds.size()])
 		elif k.path.is_empty() and k.think <= 0.0:
 			k.pitch = randf_range(0.95, 1.4)
 			k.yaw += randf_range(-1.0, 1.0)
 			_throw(k)
 			k.think = randf_range(2.2, 4.8)
 			if randf() < 0.35:
-				k.path = room.route(k.pos, Room.BEDS[randi() % Room.BEDS.size()] + Vector2(randf_range(-1, 1), randf_range(-1, 1)))
+				k.path = room.route(k.pos, room.beds[randi() % room.beds.size()] + Vector2(randf_range(-1, 1), randf_range(-1, 1)))
 	elif k.path.is_empty() and k.think <= 0.0:
 		k.think = 0.5
 		var near := 1e9
@@ -648,6 +650,7 @@ func pack() -> PackedByteArray:
 		s.put_u8(k.held)
 		s.put_u8(clampi(roundi(k.nerve * 255.0), 0, 255))
 		s.put_u16(k.hits)
+		s.put_u16(k.thrown)
 		s.put_u16(int(k.end_clock * 10.0))
 		for v in [k.pos.x, k.pos.y, wrapf(k.yaw, -PI, PI), k.pitch]:
 			s.put_16(roundi(v * 1000.0))
@@ -691,6 +694,7 @@ func unpack(bytes: PackedByteArray) -> void:
 		k.held = s.get_u8()
 		k.nerve = s.get_u8() / 255.0
 		k.hits = s.get_u16()
+		k.thrown = s.get_u16()
 		k.end_clock = s.get_u16() / 10.0
 		k.net_pos = Vector2(s.get_16(), s.get_16()) / 1000.0
 		k.net_yaw = s.get_16() / 1000.0

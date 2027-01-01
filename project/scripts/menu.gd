@@ -6,7 +6,7 @@ signal resume_pressed
 signal leave_match_pressed
 
 ## Shown on the main menu. tools/publish.sh fills this in.
-const NEWS := "Accepting a Steam invite now takes you straight to the lobby."
+const NEWS := "Five different rooms! A new one every game. Aliens thrown counter. Your nerve runs out faster."
 const INK := Color("#0b0a0c")
 const PAPER := Color("#d9d2c0")
 const GREEN := Color("#9fd07a")
@@ -420,13 +420,13 @@ func _result_screen() -> void:
 	_label(_message.get_slice("\n", 1), "Quiet")
 	_gap(4)
 	var g := GridContainer.new()
-	g.columns = 3
+	g.columns = 4
 	g.add_theme_constant_override("h_separation", 22)
 	_box.add_child(g)
-	for c in ["Kid", "Aliens stuck", "Their night"]:
+	for c in ["Kid", "Thrown", "Stuck", "Their night"]:
 		_label(c, "Quiet", g).autowrap_mode = TextServer.AUTOWRAP_OFF
 	for r in results:
-		for v in [r[0] + (" (you)" if r[3] else ""), str(r[1]), "Survived" if r[2] == "Still up" else r[2]]:
+		for v in [r[0] + (" (you)" if r[3] else ""), str(r[4]), str(r[1]), "Survived" if r[2] == "Still up" else r[2]]:
 			var l := _label(v, "", g)
 			l.autowrap_mode = TextServer.AUTOWRAP_OFF
 			if r[3]:

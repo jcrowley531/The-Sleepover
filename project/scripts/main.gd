@@ -1,7 +1,8 @@
 extends Node
 ## Switches between the menus and the night, and applies the settings.
 
-var room := Room.new()
+var room := Room.make(Room.KINDS.pick_random())
+var _loading := 0
 var menu := Menu.new()
 var hud := Hud.new()
 var night: NightView
@@ -77,8 +78,8 @@ func _process(dt: float) -> void:
 	if night:
 		return
 	_spin += dt * 0.11
-	backdrop.position = Vector3(-0.4 + sin(_spin) * 0.8, 1.35, 4.4)
-	backdrop.look_at(Vector3(-1.9 + sin(_spin) * 0.3, 1.55 + sin(_spin * 0.7) * 0.1, -2.0))
+	backdrop.position = room.menu_from + Vector3(sin(_spin) * 0.4, 0, 0)
+	backdrop.look_at(room.menu_at + Vector3(sin(_spin) * 0.3, sin(_spin * 0.7) * 0.1, 0))
 	room.set_power(0.32 + 0.1 * sin(Time.get_ticks_msec() / 900.0) * sin(Time.get_ticks_msec() / 370.0))
 	if _was_flash > 0.25 and room.flash <= 0.25: # he has moved each time the lightning fades
 		_place_visitor()
@@ -87,9 +88,10 @@ func _process(dt: float) -> void:
 
 var _spot := 0
 func _place_visitor() -> void:
-	var at: Vector3 = [Vector3(0.9, 0, -4.4), Vector3(3.3, 0, -2.2), Vector3(1.5, 0, -0.9), Vector3(-0.2, 0, -3.2)][_spot % 4]
+	var spot: Vector2 = room.haunts[_spot % room.haunts.size()]
+	var at := Vector3(spot.x, 0, spot.y)
 	_spot += 1
-	var to := Vector3(-0.4, 0, 4.4) - at
+	var to := room.menu_from - at
 	_visitor.pose(at, atan2(-to.x, -to.z), 0.016)
 	for k in 2:
 		_visitor.arms[k].rotation = Vector3(0.05, 0, -0.06 if k == 0 else 0.06)
@@ -98,6 +100,24 @@ func _place_visitor() -> void:
 
 func _begin() -> void:
 	_clear_night()
+	_loading += 1
+	var mine := _loading
+	if Net.room_kind != room.kind:
+		menu.open("wait", "Going down to %s…" % Room.make_title(Net.room_kind))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if mine != _loading:
+			return
+		remove_child(room)
+		room.queue_free()
+		room = Room.make(Net.room_kind)
+		add_child(room)
+		_apply_settings()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if mine != _loading: # left, or a new night began meanwhile
+			return
+		room.prepare()
 	for a in _show:
 		a.visible = false
 	night = NightView.new(room, hud)
@@ -106,6 +126,7 @@ func _begin() -> void:
 	menu.close()
 	hud.clear()
 	hud.visible = true
+	hud.add_note("Tonight: " + room.title)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -126,6 +147,7 @@ func _clear_night() -> void:
 
 
 func _ended(won: bool) -> void:
+	_loading += 1
 	if not night:
 		return
 	night._listen() # anything that happened on the last step, such as Dad getting me
@@ -157,6 +179,7 @@ func _ended(won: bool) -> void:
 
 
 func _closed(reason: String) -> void:
+	_loading += 1
 	_clear_night()
 	menu.open("main", reason)
 

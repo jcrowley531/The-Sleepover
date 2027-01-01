@@ -1,6 +1,7 @@
 class_name Room
 extends Node3D
-## The living room: walls, furniture, hiding spots, and where people can walk.
+## A room: walls, furniture, hiding spots, and where people can walk. This file holds what every room shares, and the living room.
+## The other rooms are in room_*.gd. They all have the same outer walls and stairs.
 ## x runs left to right, z runs from the TV wall (-) to the window wall (+). Distances are in metres.
 
 const X := 7.0
@@ -14,16 +15,33 @@ const STAIR_HIGH := -5.2
 const RADIUS := 0.24
 const STEP := 0.4
 
-## Places Dad may walk to on a visit, to shine his flashlight around.
-const POSTS: Array[Vector2] = [Vector2(1.55, 2.2), Vector2(-0.6, -2.7), Vector2(-3.6, -3.2), Vector2(-2.9, 2.2), Vector2(-5.4, 1.2), Vector2(-5.5, -4.1),
+const KINDS := ["living", "basement", "garage", "kitchen", "playroom"]
+
+## Places Dad may walk to on a visit, to shine his flashlight around. tools/find_posts.gd works these out.
+var posts: Array[Vector2] = [Vector2(1.55, 2.2), Vector2(-0.6, -2.7), Vector2(-3.6, -3.2), Vector2(-2.9, 2.2), Vector2(-5.4, 1.2), Vector2(-5.5, -4.1),
 	Vector2(-1.75, 4.5), Vector2(3.3, 4.4), Vector2(2.75, -2.3), Vector2(-6.5, 2.5), Vector2(-3.3, 4.95), Vector2(5.2, 3.7), Vector2(4.5, 2.6), Vector2(4.7, -3.9), Vector2(-2.9, -0.4), Vector2(1.8, 0.6), Vector2(4.6, -0.4),
 	Vector2(-6.5, 3.8), Vector2(6.4, 4.0), Vector2(-4.4, -2.0), Vector2(3.9, 0.6)]
 ## Places only kids fit into: the blanket fort and the cupboard under the stairs.
-const NOOKS: Array[Rect2] = [Rect2(-5.9, 2.6, 2.3, 2.3), Rect2(5.5, -4.5, 1.5, 1.25)]
+var nooks: Array[Rect2] = [Rect2(-5.9, 2.6, 2.3, 2.3), Rect2(5.5, -4.5, 1.5, 1.25)]
 ## Sleeping bags, and where everyone starts.
-const BEDS: Array[Vector2] = [Vector2(1.5, -1.2), Vector2(2.7, -1.2), Vector2(-2.6, -2.9), Vector2(1.5, 0.2), Vector2(2.7, 0.2), Vector2(-3.0, 1.6), Vector2(-2.9, -0.2), Vector2(0.3, 4.3)]
+var beds: Array[Vector2] = [Vector2(1.5, -1.2), Vector2(2.7, -1.2), Vector2(-2.6, -2.9), Vector2(1.5, 0.2), Vector2(2.7, 0.2), Vector2(-3.0, 1.6), Vector2(-2.9, -0.2), Vector2(0.3, 4.3)]
 const BAG_COLOR := ["#d8504a", "#3f7fc4", "#e0a02e", "#4fa36a", "#9a5fc0", "#e07fae", "#3fa8a8", "#8a8f3c"]
 
+var kind := "living"
+var title := "the living room"
+var wall := Color("#8b9484")
+var wall_mat := "wallpaper"
+var low_mat := "siding"            # the lower part of the walls
+var low := Color("#cfc5b0")
+var floor_mat := "floor"
+var floor_color := Color("#a9764a")
+var top_mat := "plaster"
+var top := Color("#b9b4a6")
+var windows := [[-0.6, 0.9, 0.8, 2.35], [2.4, 0.9, 0.8, 2.35]] # middle, half width, bottom, top
+var flicker := [Color("#7fb8ff"), Color("#c9a0ff")] # the two colours tv_light drifts between
+var menu_from := Vector3(-0.4, 1.35, 4.4) # where the menu looks from, and at
+var menu_at := Vector3(-1.9, 1.55, -2.0)
+var haunts: Array[Vector2] = [Vector2(0.9, -4.4), Vector2(2.7, -2.3), Vector2(1.5, -0.9), Vector2(-0.2, -3.2)] # where he stands behind the menu
 var solids: Array[AABB] = []
 var nav := AStar2D.new()
 var adult_nav := AStar2D.new()     # the same, without the nooks
@@ -44,16 +62,35 @@ var _thunder := AudioStreamPlayer.new()
 var _body := StaticBody3D.new()
 
 
+static func make(which: String) -> Room:
+	var r: Room = (load("res://scripts/room.gd") if which == "living" or not which in KINDS else load("res://scripts/room_%s.gd" % which)).new()
+	return r
+
+
+static func make_title(which: String) -> String:
+	return {living = "the living room", basement = "the basement", garage = "the garage", kitchen = "the kitchen", playroom = "the playroom"}.get(which, "the living room")
+
+
+## Each room's own furniture.
+func _furnish() -> void:
+	_furniture()
+	_hideouts()
+	_corner()
+	_tv_at(Vector3(-0.6, 1.0, -4.1), 7.0)
+	_light(Vector3(-3.1, 1.75, -4.75), "#ffb066", 1.3, 5.5)
+	_light(Vector3(3.0, 1.3, 1.6), "#ffa65a", 1.1, 5.0)
+	_light(Vector3(-4.2, 1.0, 3.1), "#ffc27a", 0.8, 3.2)
+	_hang(Vector3(-0.6, H, 2.6))
+
+
 func _ready() -> void:
 	add_child(_body)
 	b.fade = 1.0
 	_shell()
 	_stairs()
-	_furniture()
-	_hideouts()
-	_corner()
-	_bags()
 	_lights()
+	_furnish()
+	_bags()
 	_glow = load("res://assets/materials/glow.tres").duplicate()
 	b.finish(self)
 	for m in find_children("*", "MeshInstance3D", true, false): # everything electric shares one glow, so it can be switched off
@@ -123,7 +160,7 @@ func walk(p: Vector2, d: Vector2) -> Vector2:
 
 
 func _in_nook(p: Vector2) -> bool:
-	return NOOKS.any(func(n): return n.grow(0.2).has_point(p))
+	return nooks.any(func(n): return n.grow(0.2).has_point(p))
 
 
 func _clear(a: Vector2, c: Vector2, adult := false) -> bool:
@@ -138,7 +175,7 @@ func _clear(a: Vector2, c: Vector2, adult := false) -> bool:
 func _routes() -> void:
 	var at := {}
 	var extra := [STAIR_FOOT]
-	extra.append_array(POSTS)
+	extra.append_array(posts)
 	var x := -X + STEP
 	while x < X:
 		var z := -Z + STEP
@@ -188,7 +225,8 @@ func view_from(q: Vector2) -> PackedInt32Array:
 		if far > 7.2:
 			continue
 		var d := (p - q) / maxf(far, 0.01)
-		if far < 1.0 or sees(Vector3(q.x + d.x * 0.5 - d.y * 0.22, 1.15, q.y + d.y * 0.5 + d.x * 0.22), Vector3(p.x, 0.62, p.y)):
+		var from := Vector3(q.x + d.x * 0.5 - d.y * 0.22, 1.15, q.y + d.y * 0.5 + d.x * 0.22)
+		if far < 1.0 or sees(from, Vector3(p.x, 0.62, p.y)) or sees(from, Vector3(p.x, 0.32, p.y)):
 			out.append(i)
 	return out
 
@@ -199,10 +237,10 @@ func prepare() -> void:
 		return
 	for i in nav.get_point_ids():
 		exposure[i] = 0.0
-	for q in POSTS:
+	for q in posts:
 		views.append(view_from(q))
 		for i in views[-1]:
-			exposure[i] += 1.0 / POSTS.size()
+			exposure[i] += 1.0 / posts.size()
 
 
 func cover_at(p: Vector2) -> float:
@@ -236,7 +274,6 @@ static func stair_y(z: float) -> float:
 # ---- building it ----
 
 const TRIM := Color("#cfc5b0")
-const WALL := Color("#8b9484")
 const OAK := Color("#8a5c38")
 
 func _sculpt(name: String, at: Vector3, yaw := 0.0, size := Vector3.ONE, color := Color.WHITE) -> void:
@@ -258,10 +295,10 @@ func _model(name: String, x: float, z: float, yaw: float) -> void:
 
 
 func _shell() -> void:
-	b.cube("floor", -X, X, -Z, Z, -0.1, 0.0, Color("#a9764a"))
+	b.cube(floor_mat, -X, X, -Z, Z, -0.1, 0.0, floor_color)
 	# ceiling, with the opening for the stairs
-	b.cube("plaster", -X, HOLE[0], -Z, Z, H, UP, Color("#b9b4a6"))
-	b.cube("plaster", HOLE[0], X, HOLE[3], Z, H, UP, Color("#b9b4a6"))
+	b.cube(top_mat, -X, HOLE[0], -Z, Z, H, UP, top)
+	b.cube(top_mat, HOLE[0], X, HOLE[3], Z, H, UP, top)
 	b.cube("matte", HOLE[0] - 0.06, HOLE[0], -Z, HOLE[3] + 0.06, H - 0.12, UP + 0.02, TRIM)
 	b.cube("matte", HOLE[0], X, HOLE[3], HOLE[3] + 0.06, H - 0.12, UP + 0.02, TRIM)
 	# the upstairs hall you can glimpse through the opening
@@ -274,35 +311,39 @@ func _shell() -> void:
 	b.cube("wood", 5.0, 5.9, -9.0, -8.94, UP, UP + 2.1, Color("#6a4727"))
 	# walls. The window wall has two openings
 	for s in [-1.0, 1.0]:
-		b.cube("wallpaper", minf(s * X, s * (X + 0.2)), maxf(s * X, s * (X + 0.2)), -Z, Z, 0.0, H, WALL)
-		b.cube("siding", minf(s * (X - 0.03), s * X), maxf(s * (X - 0.03), s * X), -Z, Z, 0.0, 0.9, TRIM)
+		b.cube(wall_mat, minf(s * X, s * (X + 0.2)), maxf(s * X, s * (X + 0.2)), -Z, Z, 0.0, H, wall)
+		if low_mat == "":
+			continue
+		b.cube(low_mat, minf(s * (X - 0.03), s * X), maxf(s * (X - 0.03), s * X), -Z, Z, 0.0, 0.9, low)
 		b.cube("matte", minf(s * (X - 0.06), s * X), maxf(s * (X - 0.06), s * X), -Z, Z, 0.9, 0.97, TRIM)
-	b.cube("wallpaper", -X, X, -Z - 0.2, -Z, 0.0, H, WALL)
-	b.cube("siding", -X, HOLE[0], -Z, -Z + 0.03, 0.0, 0.9, TRIM)
-	b.cube("matte", -X, HOLE[0], -Z, -Z + 0.06, 0.9, 0.97, TRIM)
+	b.cube(wall_mat, -X, X, -Z - 0.2, -Z, 0.0, H, wall)
+	if low_mat != "":
+		b.cube(low_mat, -X, HOLE[0], -Z, -Z + 0.03, 0.0, 0.9, low)
+		b.cube("matte", -X, HOLE[0], -Z, -Z + 0.06, 0.9, 0.97, TRIM)
 	var from := -X
-	for c in [-0.6, 2.4]:
-		b.cube("wallpaper", from, c - 0.9, Z, Z + 0.2, 0.0, H, WALL)
-		b.cube("wallpaper", c - 0.9, c + 0.9, Z, Z + 0.2, 0.0, 0.8, WALL)
-		b.cube("wallpaper", c - 0.9, c + 0.9, Z, Z + 0.2, 2.35, H, WALL)
-		b.cube("glass", c - 0.9, c + 0.9, Z + 0.12, Z + 0.14, 0.8, 2.35, Color("#1c2c50"))
-		_outside.cube("glow", c - 0.86, c + 0.86, Z + 0.1, Z + 0.115, 0.84, 2.31, Color("#141f3d"))
-		for q in [c - 0.9, c, c + 0.9]:
-			b.cube("matte", q - 0.035, q + 0.035, Z + 0.02, Z + 0.1, 0.8, 2.35, TRIM)
-		for y in [0.8, 1.6, 2.35]:
-			b.cube("matte", c - 0.95, c + 0.95, Z + 0.02, Z + 0.1, y - 0.035, y + 0.035, TRIM)
-		b.cube("matte", c - 1.0, c + 1.0, Z - 0.1, Z + 0.05, 0.74, 0.8, TRIM)
-		from = c + 0.9
-	b.cube("wallpaper", from, X, Z, Z + 0.2, 0.0, H, WALL)
-	_outside.egg("glow", Vector3(0.34, 0.34, 0.01), Color("#f4f0d8"), Vector3(2.75, 1.98, Z + 0.09)) # the moon
-	for k in 9:
-		_outside.cube("glow", -1.4 + k * 0.19, -1.385 + k * 0.19, Z + 0.09, Z + 0.1, 1.2 + fposmod(k * 0.37, 1.0), 1.215 + fposmod(k * 0.37, 1.0), Color("#dfe6ff"))
-	b.cube("siding", -X, X, Z - 0.03, Z, 0.0, 0.74, TRIM)
-	# pictures
-	for p in [[-6.98, 2.9, "#e9c98a", "#3f6f7f"], [-6.98, -2.6, "#a9c7d6", "#4f7a4a"]]:
-		b.cube("wood", p[0], p[0] + 0.04, p[1] - 0.55, p[1] + 0.55, 1.35, 2.1, Color("#3a2a1c"))
-		b.cube("matte", p[0] + 0.03, p[0] + 0.05, p[1] - 0.48, p[1] + 0.48, 1.42, 2.03, Color(p[2]))
-		b.cube("matte", p[0] + 0.03, p[0] + 0.055, p[1] - 0.48, p[1] + 0.48, 1.42, 1.65, Color(p[3]))
+	for w in windows:
+		var c: float = w[0]
+		var half: float = w[1]
+		b.cube(wall_mat, from, c - half, Z, Z + 0.2, 0.0, H, wall)
+		b.cube(wall_mat, c - half, c + half, Z, Z + 0.2, 0.0, w[2], wall)
+		b.cube(wall_mat, c - half, c + half, Z, Z + 0.2, w[3], H, wall)
+		b.cube("glass", c - half, c + half, Z + 0.12, Z + 0.14, w[2], w[3], Color("#1c2c50"))
+		_outside.cube("glow", c - half + 0.04, c + half - 0.04, Z + 0.1, Z + 0.115, w[2] + 0.04, w[3] - 0.04, Color("#141f3d"))
+		for q in ([c - half, c, c + half] if half > 0.5 else [c - half, c + half]):
+			b.cube("matte", q - 0.035, q + 0.035, Z + 0.02, Z + 0.1, w[2], w[3], TRIM)
+		for y in ([w[2], (w[2] + w[3]) / 2, w[3]] if half > 0.5 else [w[2], w[3]]):
+			b.cube("matte", c - half - 0.05, c + half + 0.05, Z + 0.02, Z + 0.1, y - 0.035, y + 0.035, TRIM)
+		b.cube("matte", c - half - 0.1, c + half + 0.1, Z - 0.1 if half > 0.5 else Z + 0.02, Z + 0.05, w[2] - 0.06, w[2], TRIM)
+		for n in 6: # stars
+			var at := Vector2(c - half * 0.85 + fposmod(n * 0.618, 1.0) * half * 1.7, lerpf(w[2], w[3], 0.25 + fposmod(n * 0.37, 0.65)))
+			_outside.cube("glow", at.x, at.x + 0.015, Z + 0.09, Z + 0.1, at.y, at.y + 0.015, Color("#dfe6ff"))
+		from = c + half
+	b.cube(wall_mat, from, X, Z, Z + 0.2, 0.0, H, wall)
+	var last: Array = windows[-1]
+	var big := minf(0.34, (last[3] - last[2]) * 0.6)
+	_outside.egg("glow", Vector3(big, big, 0.01), Color("#f4f0d8"), Vector3(last[0] + last[1] * 0.4, lerpf(last[2], last[3], 0.7), Z + 0.09)) # the moon
+	if low_mat != "":
+		b.cube(low_mat, -X, X, Z - 0.03, Z, 0.0, 0.74, low)
 
 
 func _stairs() -> void:
@@ -319,9 +360,9 @@ func _stairs() -> void:
 	b.box("wood", Vector3(0.08, 0.07, 6.9), OAK, Vector3(5.62, UP / 2 + 0.95, (STAIR_LOW + STAIR_HIGH) / 2), Basis(Vector3.RIGHT, rise))
 	b.cube("wood", 5.54, 5.7, STAIR_LOW - 0.1, STAIR_LOW + 0.06, 0.0, 1.15, OAK)
 	b.egg("wood", Vector3(0.2, 0.2, 0.2), OAK, Vector3(5.62, 1.22, STAIR_LOW - 0.02))
-	b.cube("wallpaper", 5.58, 5.62, STAIR_HIGH - 0.3, -4.5, 0.0, H, WALL)
-	b.cube("wallpaper", 5.58, 5.62, -3.25, -1.5, 0.0, 1.4, WALL)
-	b.cube("wallpaper", 5.58, 5.62, -4.5, -3.25, 1.9, H, WALL)
+	b.cube(wall_mat, 5.58, 5.62, STAIR_HIGH - 0.3, -4.5, 0.0, H, wall)
+	b.cube(wall_mat, 5.58, 5.62, -3.25, -1.5, 0.0, 1.4, wall)
+	b.cube(wall_mat, 5.58, 5.62, -4.5, -3.25, 1.9, H, wall)
 	# the cupboard under the stairs: open, dark and just big enough for a kid or two
 	for z in [-4.52, -3.27]:
 		b.cube("wood", 5.5, 5.66, z - 0.05, z + 0.05, 0.0, 1.95, TRIM)
@@ -374,20 +415,7 @@ func _furniture() -> void:
 
 
 func _hideouts() -> void:
-	# blanket fort: a sheet over two chairs, with fairy lights
-	var sheet := Color("#c9a7d8")
-	b.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-38)), Vector3(-4.75, 0, 3.75))
-	_sculpt("tent", Vector3(-4.75, 0, 3.75), -38)
-	for s in [-1.0, 1.0]:
-		_screen(Vector3(1.5, 0.05, 2.2), b.place * Transform3D(Basis(Vector3.FORWARD, s * 0.95), Vector3(s * 0.55, 0.72, 0.1)))
-	_screen(Vector3(1.5, 0.8, 0.06), b.place * Transform3D(Basis.IDENTITY, Vector3(0, 0.4, 1.18)))
-	b.gable("cloth", 1.0, 1.3, Color("#8a7f6c"), Vector3(0, 0.0, 1.12), 0.0)
-	b.limb("wood", Vector3(0, 1.36, -1.05), Vector3(0, 1.36, 1.2), 0.025, OAK)
-	_sculpt("pillow", b.place * Vector3(0.3, 0, 0.7), -20)
-	_sculpt("pillow", b.place * Vector3(-0.35, 0, 0.5), 30)
-	for k in 11:
-		b.ball("glow", 0.028, Color(["#d9a050", "#c9803a"][k % 2]), Vector3(-1.0 + k * 0.2, 1.33 - absf(k - 5) * 0.262, -1.06))
-	b.place = Transform3D.IDENTITY
+	_fort(Vector2(-4.75, 3.75), -38.0)
 	# toy chest with the lid propped open
 	b.cube("wood", -6.95, -6.1, 0.3, 1.5, 0.0, 0.62, Color("#3f7fc4"))
 	b.cube("matte", -6.88, -6.17, 0.37, 1.43, 0.6, 0.63, Color("#16202e"))
@@ -397,17 +425,7 @@ func _hideouts() -> void:
 	for z in [0.32, 1.48]:
 		b.cube("wood", -6.97, -6.08, z - 0.05, z + 0.05, 0.0, 0.66, Color("#e0a02e"))
 	_solid(-X, -6.06, 0.27, 1.53, 0.0, 0.64)
-	# grandfather clock
-	b.cube("wood", -6.05, -5.45, -5.45, -5.0, 0.0, 0.5, Color("#5a3520"))
-	b.cube("wood", -5.98, -5.52, -5.45, -5.06, 0.5, 1.6, Color("#6a4227"))
-	b.cube("glass", -5.9, -5.6, -5.07, -5.045, 0.6, 1.5, Color("#1a1410"))
-	b.cube("wood", -6.05, -5.45, -5.45, -5.0, 1.6, 2.15, Color("#5a3520"))
-	b.cylinder("matte", 0.2, 0.2, 0.03, Color("#f0e8d0"), Vector3(-5.75, 1.88, -4.99), Basis(Vector3.RIGHT, PI / 2), 28)
-	b.box("matte", Vector3(0.015, 0.16, 0.01), Color.BLACK, Vector3(-5.75, 1.95, -4.965))
-	b.box("matte", Vector3(0.1, 0.015, 0.01), Color.BLACK, Vector3(-5.71, 1.88, -4.965))
-	b.cylinder("metal", 0.07, 0.07, 0.015, Color("#d9b64a"), Vector3(-5.75, 0.85, -5.03), Basis(Vector3.RIGHT, PI / 2), 20)
-	b.gable("wood", 0.32, 0.18, Color("#5a3520"), Vector3(-5.75, 2.15, -5.05), 0.0)
-	_solid(-6.05, -5.45, -5.45, -5.0, 0.0, 2.3)
+	_clock(-5.75, -5.0)
 	# curtains: long folds beside each window, bunched where someone fits
 	for c in [[-0.6, [-1.75, 0.55]], [2.4, [1.3, 3.55]]]:
 		b.limb("metal", Vector3(c[0] - 1.6, 2.55, 5.3), Vector3(c[0] + 1.6, 2.55, 5.3), 0.02, Color("#b08a4a"))
@@ -470,6 +488,37 @@ func _hideouts() -> void:
 	_solid(2.45, 3.75, 0.95, 2.25, 0.0, 0.78)
 
 
+## A blanket over a pole, with fairy lights. Give it a place in nooks, so Dad stays out.
+func _fort(at: Vector2, yaw: float) -> void:
+	b.place = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(at.x, 0, at.y))
+	_sculpt("tent", Vector3(at.x, 0, at.y), yaw)
+	for s in [-1.0, 1.0]:
+		_screen(Vector3(1.5, 0.05, 2.2), b.place * Transform3D(Basis(Vector3.FORWARD, s * 0.95), Vector3(s * 0.55, 0.72, 0.1)))
+	_screen(Vector3(1.5, 0.8, 0.06), b.place * Transform3D(Basis.IDENTITY, Vector3(0, 0.4, 1.18)))
+	b.gable("cloth", 1.0, 1.3, Color("#8a7f6c"), Vector3(0, 0.0, 1.12), 0.0)
+	b.limb("wood", Vector3(0, 1.36, -1.05), Vector3(0, 1.36, 1.2), 0.025, OAK)
+	_sculpt("pillow", b.place * Vector3(0.3, 0, 0.7), -20)
+	_sculpt("pillow", b.place * Vector3(-0.35, 0, 0.5), 30)
+	for k in 11:
+		b.ball("glow", 0.028, Color(["#d9a050", "#c9803a"][k % 2]), Vector3(-1.0 + k * 0.2, 1.33 - absf(k - 5) * 0.262, -1.06))
+	b.place = Transform3D.IDENTITY
+
+
+func _clock(x: float, z: float) -> void: # a grandfather clock, its front at z
+	b.place = Transform3D(Basis.IDENTITY, Vector3(x + 5.75, 0, z + 5.0))
+	b.cube("wood", -6.05, -5.45, -5.45, -5.0, 0.0, 0.5, Color("#5a3520"))
+	b.cube("wood", -5.98, -5.52, -5.45, -5.06, 0.5, 1.6, Color("#6a4227"))
+	b.cube("glass", -5.9, -5.6, -5.07, -5.045, 0.6, 1.5, Color("#1a1410"))
+	b.cube("wood", -6.05, -5.45, -5.45, -5.0, 1.6, 2.15, Color("#5a3520"))
+	b.cylinder("matte", 0.2, 0.2, 0.03, Color("#f0e8d0"), Vector3(-5.75, 1.88, -4.99), Basis(Vector3.RIGHT, PI / 2), 28)
+	b.box("matte", Vector3(0.015, 0.16, 0.01), Color.BLACK, Vector3(-5.75, 1.95, -4.965))
+	b.box("matte", Vector3(0.1, 0.015, 0.01), Color.BLACK, Vector3(-5.71, 1.88, -4.965))
+	b.cylinder("metal", 0.07, 0.07, 0.015, Color("#d9b64a"), Vector3(-5.75, 0.85, -5.03), Basis(Vector3.RIGHT, PI / 2), 20)
+	b.gable("wood", 0.32, 0.18, Color("#5a3520"), Vector3(-5.75, 2.15, -5.05), 0.0)
+	b.place = Transform3D.IDENTITY
+	_solid(x - 0.3, x + 0.3, z - 0.45, z, 0.0, 2.3)
+
+
 func _corner() -> void: # boxes fill the gap behind the fort, which Dad could never see into
 	b.place = Transform3D.IDENTITY
 	b.box("card", Vector3(0.72, 0.6, 0.68), Color("#8a6a48"), Vector3(-5.3, 0.3, 5.06), Basis(Vector3.UP, 0.06))
@@ -478,8 +527,8 @@ func _corner() -> void: # boxes fill the gap behind the fort, which Dad could ne
 
 
 func _bags() -> void:
-	for i in BEDS.size():
-		var p := BEDS[i]
+	for i in beds.size():
+		var p := beds[i]
 		_sculpt("sleepbag", Vector3(p.x, 0, p.y), (i % 3 - 1) * 9, Vector3.ONE, Color(BAG_COLOR[i]))
 		_sculpt("pillow", Vector3(p.x, 0.02, p.y - 0.42), (i % 3 - 1) * 14)
 
@@ -515,31 +564,132 @@ func _lights() -> void:
 	moon.directional_shadow_max_distance = 25.0
 	moon.transform = Transform3D.IDENTITY.translated(Vector3(3, 5, 9)).looking_at(Vector3(0, 0, 0))
 	add_child(moon)
-	tv_light.position = Vector3(-0.6, 1.0, -4.1)
-	tv_light.light_color = Color("#7fb8ff")
-	tv_light.light_energy = 1.4
-	tv_light.omni_range = 7.0
 	tv_light.shadow_enabled = true
 	add_child(tv_light)
-	for q in [[-3.1, 1.75, -4.75, "#ffb066", 1.3, 5.5], [3.0, 1.3, 1.6, "#ffa65a", 1.1, 5.0], [-4.2, 1.0, 3.1, "#ffc27a", 0.8, 3.2], [6.3, 5.2, -7.0, "#ffcf8f", 1.8, 7.0]]:
-		var l := OmniLight3D.new()
-		l.position = Vector3(q[0], q[1], q[2])
-		l.light_color = Color(q[3])
-		l.light_energy = q[4]
-		l.omni_range = q[5]
-		l.omni_attenuation = 1.4
-		l.shadow_enabled = q[1] < 2.0
-		l.light_volumetric_fog_energy = 0.5
-		add_child(l)
-		_lamps.append([l, q[4]])
-	# ceiling light, switched off
-	lamp.position = Vector3(-0.6, H, 2.6)
+	_light(Vector3(6.3, 5.2, -7.0), "#ffcf8f", 1.8, 7.0) # the hall upstairs
+
+
+func _light(at: Vector3, color: String, energy: float, far: float, on: Node3D = self) -> void:
+	var l := OmniLight3D.new()
+	l.position = at
+	l.light_color = Color(color)
+	l.light_energy = energy
+	l.omni_range = far
+	l.omni_attenuation = 1.4
+	l.shadow_enabled = at.y < 2.0
+	l.light_volumetric_fog_energy = 0.5
+	on.add_child(l)
+	_lamps.append([l, energy])
+
+
+func _tv_at(at: Vector3, far: float) -> void: # a flickering light: a TV, a furnace
+	tv_light.position = at
+	tv_light.light_color = flicker[0]
+	tv_light.omni_range = far
+
+
+## The ceiling light, which swings when Dad stomps. A bare bulb can be lit.
+func _hang(at: Vector3, bulb := 0.0) -> void:
+	lamp.position = at
 	add_child(lamp)
 	var lb := MapBuilder.new()
 	lb.cylinder("metal", 0.015, 0.015, 0.4, Color("#5a5048"), Vector3(0, -0.2, 0))
-	lb.cylinder("cloth", 0.3, 0.16, 0.24, Color("#d9cdb0"), Vector3(0, -0.46, 0))
-	lb.ball("matte", 0.06, Color("#efe7d6"), Vector3(0, -0.52, 0))
+	if bulb > 0.0:
+		lb.cylinder("metal", 0.16, 0.03, 0.1, Color("#3a3d3a"), Vector3(0, -0.42, 0))
+		lb.egg("glow", Vector3(0.09, 0.12, 0.09), Color("#e8b070"), Vector3(0, -0.5, 0))
+	else:
+		lb.cylinder("cloth", 0.3, 0.16, 0.24, Color("#d9cdb0"), Vector3(0, -0.46, 0))
+		lb.ball("matte", 0.06, Color("#efe7d6"), Vector3(0, -0.52, 0))
 	lb.finish(lamp)
+	if bulb > 0.0:
+		_light(Vector3(0, -0.6, 0), "#ffb872", bulb, 8.0, lamp)
+
+
+# ---- pieces the other rooms share ----
+
+func _partition(x0: float, x1: float, z0: float, z1: float) -> void:
+	b.cube(wall_mat, x0, x1, z0, z1, 0.0, H, wall)
+	_solid(x0, x1, z0, z1, 0.0, H)
+
+
+func _carton(x: float, z: float, size: float, tall: float, y := 0.0, turn := 0.0) -> void:
+	b.box("card", Vector3(size, tall, size), Color("#a07c54"), Vector3(x, y + tall / 2, z), Basis(Vector3.UP, turn))
+	b.box("matte", Vector3(size + 0.005, tall + 0.005, 0.07), Color("#b8a070"), Vector3(x, y + tall / 2, z), Basis(Vector3.UP, turn))
+	if y == 0.0:
+		_solid(x - size / 2, x + size / 2, z - size / 2, z + size / 2, 0.0, tall)
+
+
+## Metal shelves packed with boxes and jars. They block the light.
+func _shelves(x0: float, x1: float, z0: float, z1: float, tall: float, mix := 1) -> void:
+	for x in [x0 + 0.02, x1 - 0.02]:
+		for z in [z0 + 0.02, z1 - 0.02]:
+			b.cube("metal", x - 0.02, x + 0.02, z - 0.02, z + 0.02, 0.0, tall, Color("#5d625e"))
+	var along := x1 - x0 > z1 - z0
+	var long := maxf(x1 - x0, z1 - z0)
+	var deep := minf(x1 - x0, z1 - z0)
+	var n := int(tall / 0.5)
+	for k in n + 1:
+		var y := 0.08 + k * (tall - 0.1) / n
+		b.cube("metal", x0, x1, z0, z1, y - 0.03, y, Color("#6a6f6a"))
+		if k == n:
+			break
+		var at := 0.05
+		var q := mix * 7 + k * 5
+		while at < long - 0.2:
+			q += 1
+			var w := minf(0.22 + fposmod(q * 0.377, 0.3), long - at - 0.03)
+			var h := minf(0.2 + fposmod(q * 0.731, 0.2), tall / n - 0.06)
+			var c := Vector3(x0 + at + w / 2, y + h / 2, (z0 + z1) / 2) if along else Vector3((x0 + x1) / 2, y + h / 2, z0 + at + w / 2)
+			var size := Vector3(w, h, deep * 0.85) if along else Vector3(deep * 0.85, h, w)
+			if q % 5 == 0:
+				b.cylinder("gloss", w * 0.4, w * 0.4, h, Color(["#7a3a30", "#8a8f86", "#3f5a4a"][q % 3]), c)
+			else:
+				b.box("card" if q % 3 else "wood", size, Color(["#a07c54", "#8a6a48", "#6b6f72", "#7a5a50"][q % 4]), c, Basis(Vector3.UP, fposmod(q * 0.13, 0.1) - 0.05))
+			at += w + 0.04
+	_solid(x0, x1, z0, z1, 0.0, tall)
+
+
+## Furniture under a dust sheet.
+func _sheeted(x: float, z: float, size: Vector3, yaw := 0.0) -> void:
+	_sculpt("dust", Vector3(x, 0, z), yaw, Vector3(size.x / 1.12, size.y / 1.18, size.z / 1.1) if fmod(absf(yaw), 180.0) < 45.0 else Vector3(size.z / 1.12, size.y / 1.18, size.x / 1.1))
+	_solid(x - size.x / 2, x + size.x / 2, z - size.z / 2, z + size.z / 2, 0.0, size.y * 0.72)
+
+
+static var _chinas := {}
+## The kids' materials, made into a doll's: glazed skin, faded clothes.
+static func _china(from: StandardMaterial3D, look: int) -> StandardMaterial3D:
+	var part := from.resource_path.get_file().get_basename()
+	var key := "%s%d" % [part, look]
+	if not _chinas.has(key):
+		var m: StandardMaterial3D = from.duplicate()
+		m.rim_enabled = false
+		match part:
+			"skin":
+				m.albedo_color = Color("#b8aa9a")
+				m.roughness_texture = null
+				m.roughness = 0.22
+				m.normal_enabled = false
+				m.subsurf_scatter_enabled = false
+			"pajama":
+				m.albedo_color = Color(["#5a2a2c", "#3f4a5a", "#6a5f4a", "#4a3a4a"][look])
+			"hair":
+				m.albedo_color = Color(["#1c1512", "#5a3018", "#15110f", "#7a6238"][look])
+		_chinas[key] = m
+	return _chinas[key]
+
+
+## A porcelain doll, sitting and staring.
+func _doll(at: Vector3, yaw: float, size := 0.5, hair := 3) -> void:
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw))
+	for q in [["kid_body", Vector3(0, -0.46, 0)], ["kid_head", Vector3(0, 0.575, 0)], ["kid_hair%d" % hair, Vector3(0, 0.575, 0)], ["kid_arm_l", Vector3(-0.13, 0.36, 0)], ["kid_arm_r", Vector3(0.13, 0.36, 0)]]:
+		var m := MeshInstance3D.new()
+		m.mesh = load("res://assets/models/%s.res" % q[0])
+		m.transform = Transform3D(turn * Basis.from_scale(Vector3.ONE * size), at + turn * (q[1] * size))
+		for i in m.mesh.get_surface_count():
+			m.set_surface_override_material(i, _china(m.mesh.surface_get_material(i), hair))
+		add_child(m)
+	for s in [-1.0, 1.0]:
+		b.limb("cloth", at + turn * (Vector3(s * 0.07, 0.05, 0) * size), at + turn * (Vector3(s * 0.1, 0.04, -0.4) * size), 0.055 * size, Color("#d8d0c4"))
 
 
 var _t := 0.0
@@ -559,7 +709,7 @@ func _process(dt: float) -> void: # the TV flickers, and the storm
 	_storm.visible = flash > 0.01
 	_sky.albedo_color = Color(1.0, 1.0, 1.0) * (0.9 + flash * 14.0)
 	tv_light.light_energy = power * 1.1 * (1.3 + 0.35 * sin(_t * 7.3) * sin(_t * 2.9) + 0.25 * sin(_t * 13.0 + sin(_t * 3.0) * 4.0))
-	tv_light.light_color = Color("#7fb8ff").lerp(Color("#c9a0ff"), 0.5 + 0.5 * sin(_t * 0.7))
+	tv_light.light_color = flicker[0].lerp(flicker[1], 0.5 + 0.5 * sin(_t * 0.7))
 
 
 ## Lightning outside, with thunder a moment later.

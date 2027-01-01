@@ -15,6 +15,7 @@ var temper := 0.0
 var awake := false
 var nerve := 1.0
 var toys := 3
+var thrown := 0
 var playing := true
 var tip := ""
 var board := []
@@ -100,6 +101,9 @@ func _draw() -> void:
 		_bar(Rect2(98, low - 73, 200, 18), nerve, GREEN if nerve > 0.5 else (LAMP if nerve > 0.3 else RED))
 		for i in Sim.TOYS:
 			_draw_alien(Vector2(46 + i * 44, low - 10), 13, GREEN if i < toys else Color(1, 1, 1, 0.16))
+	if playing:
+		_text(title_font, Vector2(46 + Sim.TOYS * 44 - 8, low + 2), str(thrown), 44, Color("#f4f0d8"))
+		_text(font, Vector2(46 + Sim.TOYS * 44 + title_font.get_string_size(str(thrown), HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x, low), "thrown", 19, Color(1, 1, 1, 0.75))
 	if nerve < 0.3 and playing and not awake:
 		_text(title_font, Vector2(mid.x, size.y * 0.3), "Stick an alien, or you're a coward!", 52, RED.lerp(LAMP, pulse), 1)
 	if not board.is_empty():
@@ -120,7 +124,7 @@ func _draw_board() -> void:
 	var tall := 76.0 + board.size() * 46.0
 	var r := Rect2(size.x / 2 - 380, size.y / 2 - tall / 2, 760, tall)
 	_panel(r, Color(0.04, 0.035, 0.04, 0.95), 14)
-	for c in [[24, "Kid", 0], [400, "Aliens stuck", 1], [540, "Night so far", 0]]:
+	for c in [[24, "Kid", 0], [330, "Thrown", 1], [440, "Stuck", 1], [540, "Night so far", 0]]:
 		_text(font, r.position + Vector2(c[0], 40), c[1], 19, Color("#a09689"), c[2])
 	for i in board.size():
 		var b: Array = board[i]
@@ -129,5 +133,6 @@ func _draw_board() -> void:
 			_panel(Rect2(r.position.x + 10, y, 740, 40), Color(1, 1, 1, 0.12), 8)
 		var ink := (GREEN if b[3] else Color.WHITE) * (Color.WHITE if b[2] == "Still up" else Color(1, 1, 1, 0.55))
 		_text(font, Vector2(r.position.x + 24, y + 28), b[0] + (" (you)" if b[3] else ""), 24, ink)
-		_text(title_font, Vector2(r.position.x + 400, y + 29), str(b[1]), 36, ink, 1)
+		_text(title_font, Vector2(r.position.x + 330, y + 32), str(b[4]), 36, ink, 1)
+		_text(title_font, Vector2(r.position.x + 440, y + 32), str(b[1]), 36, ink, 1)
 		_text(font, Vector2(r.position.x + 540, y + 28), b[2], 22, ink)

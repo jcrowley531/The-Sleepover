@@ -1,7 +1,7 @@
 {
- "build": 6,
+ "build": 7,
  "base": 1,
- "file": "6.pck",
- "sha256": "756e54f38054d44eb3068e4d064c3b2e49204cb9195070e3536817c3394ed031",
- "note": "Accepting a Steam invite now takes you straight to the lobby."
+ "file": "7.pck",
+ "sha256": "6d55c8628536abe5c7d11bca5866bb9606d7b453bf11108ef8dac15c54ce4f66",
+ "note": "Five different rooms! A new one every game. Aliens thrown counter. Your nerve runs out faster."
 }

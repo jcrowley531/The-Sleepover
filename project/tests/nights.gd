@@ -2,16 +2,16 @@ extends SceneTree
 # Checks the room, then plays many whole nights. MODE: bots (everyone computer), afk (you never throw), hider (you play well-ish)
 func _initialize():
 	var R = load("res://scripts/room.gd"); var S = load("res://scripts/sim.gd")
-	var room = R.new(); root.add_child(room); await physics_frame; await physics_frame
-	var start = room.nav.get_closest_point(R.BEDS[0]); var bad := []
-	for p in R.POSTS:
+	var room = R.make(OS.get_environment("ROOM")); root.add_child(room); await physics_frame; await physics_frame
+	var start = room.nav.get_closest_point(room.beds[0]); var bad := []
+	for p in room.posts:
 		if room.stuck(p): bad.append("post %s" % p)
 		if room.route(R.STAIR_FOOT, p, true).is_empty(): bad.append("dad route %s" % p)
-	for n in R.NOOKS:
+	for n in room.nooks:
 		if not Array(room.nav.get_point_ids()).any(func(i): return n.has_point(room.nav.get_point_position(i)) and not room.nav.get_id_path(start, i).is_empty()): bad.append("nook %s" % n)
-	for p in R.BEDS: if room.stuck(p): bad.append("bed %s" % p)
+	for p in room.beds: if room.stuck(p): bad.append("bed %s" % p)
 	var lone = Array(room.nav.get_point_ids()).filter(func(i): return room.nav.get_id_path(start, i).is_empty()).size()
-	print("posts ", R.POSTS.size(), " problems ", bad, " points ", room.nav.get_point_count(), " unreachable ", lone)
+	print("posts ", room.posts.size(), " problems ", bad, " points ", room.nav.get_point_count(), " unreachable ", lone)
 	for n in [1, 4, 8]:
 		var won := 0; var visits := []; var busted := 0; var coward := 0; var hits := []; var worst := 0.0; var first := []; var stuckf := 0; var seen := 0; var bytes := 0; var N := 14; var alive := 0
 		for g in N:

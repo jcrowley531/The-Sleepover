@@ -387,6 +387,7 @@ func _update_hud() -> void:
 	hud.awake = sim.phase == Sim.HUNT
 	hud.nerve = k.nerve
 	hud.toys = k.toys
+	hud.thrown = k.thrown
 	hud.playing = k == m
 	hud.tip = ""
 	if not m:
@@ -401,11 +402,11 @@ func _update_hud() -> void:
 	hud.queue_redraw()
 
 
-## Everyone's night so far: [name, aliens stuck, what became of them, is me].
+## Everyone's night so far: [name, aliens stuck, what became of them, is me, aliens thrown].
 func board() -> Array:
 	var list := sim.kids.duplicate()
 	list.sort_custom(func(a, b): return a.i < b.i if a.hits == b.hits else a.hits > b.hits)
-	return list.map(func(k): return [sim.who(k.i), k.hits, "Still up" if k.state == Sim.IN else ("Caught, " if k.state == Sim.BUSTED else "Coward, ") + sim.time_text(k.end_clock), k == me()])
+	return list.map(func(k): return [sim.who(k.i), k.hits, "Still up" if k.state == Sim.IN else ("Caught, " if k.state == Sim.BUSTED else "Coward, ") + sim.time_text(k.end_clock), k == me(), k.thrown])
 
 
 ## The house making noises, the power dipping, and the clock striking.

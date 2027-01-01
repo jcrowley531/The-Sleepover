@@ -310,6 +310,12 @@ def heap_col(P,G):
 mesh('laundry','upholstery',(-.52,-.06,-.52),(.52,.3,.52),.0095,heap,12000,heap_col)
 def cushion(P):return box(P,(0,.21,0),(.37,.2,.17),.11)-.006*folds(P,1.6)-.002*folds(P,4.)
 mesh('cushion','upholstery',(-.42,-.03,-.22),(.42,.45,.22),.0095,cushion,7000,lambda P,G:np.ones((len(P),3))*hexc('#4a5048'))
+def dust(P):  # something with a high back, under a dust sheet
+    d=join(.22,box(P,(0,.33,0),(.4,.3,.38),.12),box(P,(0,.72,.27),(.36,.42,.1),.12));
+    for s in(-1,1):d=su(d,box(P,(s*.36,.45,-.03),(.07,.28,.32),.08),.12)
+    low=np.clip((.55-P[...,1])/.55,0,1);a=np.arctan2(P[...,0],P[...,2]);d-=low*(.045+.028*np.sin(a*13+P[...,1]*2)+.014*np.sin(a*29+1));d=np.maximum(d,.008-P[...,1])
+    return d-.014*folds(P,1.1,(1,.45,1))-.004*folds(P,3.,(1,.6,1))
+mesh('dust','upholstery',(-.62,0,-.62),(.62,1.3,.62),.0085,dust,18000,lambda P,G:np.ones((len(P),3))*hexc('#a9a497')*(.72+.28*np.clip(P[:,1:2]/.9,0,1))*(.9+.2*np.clip(nz(P,.9,1)*.3+.4,0,1))[:,None])
 def khold(P):  # your own hand in first person, holding up the toy
     d=ell(P,(0,-.03,.03),(.035,.019,.042))
     for k in range(4):x=-.026+k*.0175;d=su(d,cap(P,(x,-.024,-.003),(x*1.15,-.004,-.035),.0098,.0088),.008);d=su(d,cap(P,(x*1.15,-.004,-.035),(x*1.1,.02,-.036),.0086,.0072),.006)
