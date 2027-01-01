@@ -16,7 +16,8 @@ const STEP := 0.4
 
 ## Places Dad may walk to on a visit, to shine his flashlight around.
 const POSTS: Array[Vector2] = [Vector2(1.55, 2.2), Vector2(-0.6, -2.7), Vector2(-3.6, -3.2), Vector2(-2.9, 2.2), Vector2(-5.4, 1.2), Vector2(-5.5, -4.1),
-	Vector2(-1.75, 4.5), Vector2(3.3, 4.4), Vector2(2.75, -2.3), Vector2(-6.5, 2.5), Vector2(-3.3, 4.95), Vector2(5.2, 3.7), Vector2(4.5, 2.6), Vector2(4.7, -3.9), Vector2(-2.9, -0.4), Vector2(1.8, 0.6), Vector2(4.6, -0.4)]
+	Vector2(-1.75, 4.5), Vector2(3.3, 4.4), Vector2(2.75, -2.3), Vector2(-6.5, 2.5), Vector2(-3.3, 4.95), Vector2(5.2, 3.7), Vector2(4.5, 2.6), Vector2(4.7, -3.9), Vector2(-2.9, -0.4), Vector2(1.8, 0.6), Vector2(4.6, -0.4),
+	Vector2(-6.5, 3.8), Vector2(6.4, 4.0), Vector2(-4.4, -2.0), Vector2(3.9, 0.6)]
 ## Places only kids fit into: the blanket fort and the cupboard under the stairs.
 const NOOKS: Array[Rect2] = [Rect2(-5.9, 2.6, 2.3, 2.3), Rect2(5.5, -4.5, 1.5, 1.25)]
 ## Sleeping bags, and where everyone starts.
@@ -32,6 +33,7 @@ var moon := DirectionalLight3D.new()
 var env := Environment.new()
 var b := MapBuilder.new()
 var exposure := {}                 # walking point -> share of Dad's places it can be seen from
+var views: Array[PackedInt32Array] = [] # for each of Dad's places, the walking points he can see
 var power := 1.0                   # 1 = lights on, 0 = off
 var _outside := MapBuilder.new()   # moon and stars, which stay lit
 var _lamps: Array = []             # [light, its full brightness]
@@ -49,6 +51,7 @@ func _ready() -> void:
 	_stairs()
 	_furniture()
 	_hideouts()
+	_corner()
 	_bags()
 	_lights()
 	_glow = load("res://assets/materials/glow.tres").duplicate()
@@ -176,22 +179,34 @@ func route(from: Vector2, to: Vector2, adult := false) -> PackedVector2Array:
 	return p.slice(k)
 
 
-## Works out how good each place is to crouch in. Needs the walls to be in place, so it runs on first use.
-func _rate_cover() -> void:
+## The walking points Dad's flashlight could reach from here if he turned the right way, even if you crouch.
+func view_from(q: Vector2) -> PackedInt32Array:
+	var out := PackedInt32Array()
 	for i in nav.get_point_ids():
 		var p := nav.get_point_position(i)
-		var n := 0.0
-		for q in POSTS:
-			if q.distance_to(p) < 1.0:
-				n += 1.0
-			elif q.distance_to(p) < 8.5 and sees(Vector3(q.x, 1.15, q.y), Vector3(p.x, 0.62, p.y)):
-				n += 1.0
-		exposure[i] = n / POSTS.size()
+		var far := q.distance_to(p)
+		if far > 7.2:
+			continue
+		var d := (p - q) / maxf(far, 0.01)
+		if far < 1.0 or sees(Vector3(q.x + d.x * 0.5 - d.y * 0.22, 1.15, q.y + d.y * 0.5 + d.x * 0.22), Vector3(p.x, 0.62, p.y)):
+			out.append(i)
+	return out
+
+
+## Works out what can be seen from each of Dad's places. Needs the walls to be in place, so it runs on first use.
+func prepare() -> void:
+	if not views.is_empty():
+		return
+	for i in nav.get_point_ids():
+		exposure[i] = 0.0
+	for q in POSTS:
+		views.append(view_from(q))
+		for i in views[-1]:
+			exposure[i] += 1.0 / POSTS.size()
 
 
 func cover_at(p: Vector2) -> float:
-	if exposure.is_empty():
-		_rate_cover()
+	prepare()
 	return 1.0 - exposure[nav.get_closest_point(p)]
 
 
@@ -453,6 +468,13 @@ func _hideouts() -> void:
 	b.egg("gloss", Vector3(0.2, 0.3, 0.2), Color("#3fa8a8"), Vector3(3.0, 0.92, 1.6))
 	b.cylinder("glow", 0.2, 0.13, 0.22, Color("#c98a4a"), Vector3(3.0, 1.18, 1.6))
 	_solid(2.45, 3.75, 0.95, 2.25, 0.0, 0.78)
+
+
+func _corner() -> void: # boxes fill the gap behind the fort, which Dad could never see into
+	b.place = Transform3D.IDENTITY
+	b.box("card", Vector3(0.72, 0.6, 0.68), Color("#8a6a48"), Vector3(-5.3, 0.3, 5.06), Basis(Vector3.UP, 0.06))
+	b.box("card", Vector3(0.55, 0.42, 0.5), Color("#977450"), Vector3(-5.34, 0.81, 5.1), Basis(Vector3.UP, -0.25))
+	_solid(-5.75, -4.9, 4.6, 5.5, 0.0, 1.0)
 
 
 func _bags() -> void:

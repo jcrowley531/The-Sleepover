@@ -1,7 +1,7 @@
 {
- "build": 4,
+ "build": 5,
  "base": 1,
- "file": "4.pck",
- "sha256": "608e7fe13a8bbc012bb797ab3602577eda853169b98ed67aaf4d033cea34ac4f",
- "note": "Much scarier. New realistic look, a new Dad, a thunderstorm, and something waiting when he catches you."
+ "file": "5.pck",
+ "sha256": "c9ab6268c2a150bce10e44a8ae2ec4b089cdce70f094b7e74ea4cc11d85c989e",
+ "note": "Dad searches properly now and checks the corners. His legs stay in his robe."
 }

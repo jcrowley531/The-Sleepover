@@ -71,7 +71,7 @@ func _ready() -> void:
 	_jaw.mesh = load("res://assets/models/dad_scream.res")
 	_jaw.rotation.y = PI # he looks down -Z in the game; here he looks at you
 	_face.add_child(_jaw)
-	for part in [["dad_body", Vector3(0, -1.72, -0.06)]]:
+	for part in [["dad_body", Vector3(0, -1.72, -0.24)]]:
 		var m := MeshInstance3D.new()
 		m.mesh = load("res://assets/models/%s.res" % part[0])
 		m.position = part[1]
@@ -80,7 +80,7 @@ func _ready() -> void:
 	for s in [-1.0, 1.0]: # reaching for you
 		var a := MeshInstance3D.new()
 		a.mesh = load("res://assets/models/%s.res" % ("dad_arm_l" if s > 0 else "dad_arm_r"))
-		a.position = Vector3(s * 0.235, -0.27, -0.05)
+		a.position = Vector3(s * 0.235, -0.26, -0.13)
 		a.rotation = Vector3(0, PI, 0)
 		_face.add_child(a)
 		_arms.append(a)

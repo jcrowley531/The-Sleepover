@@ -128,6 +128,10 @@ def dad_brows(P):
             x=.013+k*.0045;y=.0325+.0018*k-.00014*k*k;z=-.1005+.00065*k+.00022*k*k;o=np.minimum(o,cap(P,(s*x,y-.002,z),(s*(x+.0065),y+.0035,z+.001),.0011,.0004))
     return o
 mesh('dad_head','hair',(-.065,.02,-.12),(.065,.06,-.06),.0006,dad_brows,5000,lambda P,G:np.ones((len(P),3))*hexc('#1a1513'))
+# He stoops: everything above the waist leans forward, and the skirt hangs straight.
+def stoop():
+    for k,(m,p,n,c,f) in enumerate(files['dad_body']):
+        q=p.copy();h=np.maximum(0,p[:,1]-.9);q[:,2]-=.24*h*h/(h+.12);files['dad_body'][k]=(m,q,n,c,f)
 # body: a heavy robe hanging open at the collar, with real creases
 def torso(P,g=0):
     d=ell(P,(0,1.3,.02),(.215+g,.3+g,.15+g));d=su(d,ell(P,(0,1.02,-.035),(.19+g,.22+g,.175+g)),.12)     # chest, belly
@@ -135,7 +139,7 @@ def torso(P,g=0):
     return d
 def robe(P):
     y=P[...,1];sk=np.sqrt((P[...,0]/1.05)**2+((P[...,2]-.01)/.9)**2);a=np.arctan2(P[...,0],P[...,2])
-    low=np.clip((.95-y)/.55,0,1);r=.2+.075*low+low*(.016*np.sin(a*9+y*3)+.011*np.sin(a*17+1.))
+    low=np.clip((.95-y)/.55,0,1);r=.2+.12*low+low*(.016*np.sin(a*9+y*3)+.011*np.sin(a*17+1.))
     skirt=np.maximum(sk-r,np.maximum(y-1.04,.385+.014*np.sin(a*5)-y));d=su(torso(P,.018),skirt*.9,.07)
     d=ss(d,cap(P,(0,1.56,-.03),(0,1.16,-.2),.055,.012),.02);d=ss(d,cap(P,(0,1.6,.03),(0,1.5,.03),.075),.02)
     d=ss(d,cap(P,(.02,.94,-.3),(.05,.36,-.34),.02,.055),.025)                                                  # slit at the front
@@ -144,7 +148,7 @@ def robe_col(P,G):
     a=np.arctan2(P[:,0],P[:,2]-.01);y=P[:,1];u=a*.2
     lx=(np.abs(((u/.085)%1)-.5)>.38);ly=(np.abs(((y/.095)%1)-.5)>.4);fx_=(np.abs(((u/.085)%1)-.5)<.03);fy_=(np.abs(((y/.095)%1)-.5)<.03)
     c=np.ones((len(P),3))*hexc('#5a1f24');c[lx|ly]=hexc('#2b1216');c[lx&ly]=hexc('#170a0d');c[fx_|fy_]=hexc('#8f7a4c');return c*(.82+.25*np.clip(nz(P,.8,1)*.3+.5,0,1))[:,None]
-mesh('dad_body','flannel',(-.36,.34,-.34),(.36,1.62,.34),.0052,robe,42000,robe_col)
+mesh('dad_body','flannel',(-.4,.34,-.4),(.4,1.62,.4),.0052,robe,42000,robe_col)
 def lapel(P):
     o=np.full(P.shape[:-1],9.,'f4')
     for s in(-1,1):
@@ -312,4 +316,4 @@ def khold(P):  # your own hand in first person, holding up the toy
     d=su(d,cap(P,(-.034,-.03,.03),(-.05,-.002,.006),.0115,.0095),.012);d=su(d,cap(P,(-.05,-.002,.006),(-.038,.02,-.008),.0092,.0076),.006);return su(d,cap(P,(.005,-.045,.07),(.02,-.085,.14),.024,.027),.02)
 mesh('hold','skin',(-.075,-.13,-.06),(.07,.045,.18),.0018,khold,9000,lambda P,G:np.ones((len(P),3))*.84)
 mesh('hold','pajama',(-.09,-.36,.06),(.17,-.02,.44),.005,lambda P:ss(cap(P,(.016,-.075,.12),(.09,-.28,.4),.042,.052),cap(P,(.01,-.05,.07),(.018,-.08,.125),.03),.008)-.005*folds(P,3.,(1,1.5,1)),6000,lambda P,G:np.ones((len(P),3))*.85)
-write(); print(len(files),'files')
+stoop();write(); print(len(files),'files')

@@ -64,6 +64,7 @@ func _ready() -> void:
 	menu.open("wait", "")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	room.prepare()
 	await Updater.check()
 	menu.open("lobby" if Net.mode != "" else "main")
 

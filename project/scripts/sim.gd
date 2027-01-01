@@ -69,6 +69,9 @@ class Father:
 	var ears := 0.0             # seconds until he reacts to another sound
 	var speed := 1.7
 	var line := 0               # what he is saying: see LINES
+	var looks: Array[float] = []  # directions he still wants to check from here
+	var hold := 0.0
+	var glance := 0.0
 	var net_pos := Vector2.ZERO
 	var net_y := 0.0
 	var net_yaw := 0.0
@@ -78,6 +81,7 @@ const LINES := ["", "I can hear you down there.", "You woke me up.", "I'm coming
 	"Come out, little ones...", "Which one of you threw that?", "I can hear you breathing.", "GOT YOU.", "I SEE YOU.", "What was that?", "Something is on me.", "Nobody here...", "Go. To. Sleep.", "I'll be back."]
 
 var room: Room
+var searched := PackedFloat32Array() # when Dad last shone his light on each walking point
 var kids: Array[Kid] = []
 var toys: Array[Toy] = []
 var names: Array = []           # one per kid, "" for a computer kid
@@ -107,6 +111,8 @@ func _init(r: Room, how_many: int) -> void:
 			t.st = -1 # in someone's pocket
 			toys.append(t)
 	limit = _patience()
+	searched.resize(room.nav.get_point_count())
+	searched.fill(-100.0)
 
 
 func who(i: int) -> String:
@@ -326,7 +332,7 @@ func _come_down() -> void:
 	dad.yaw = PI
 	dad.beam = PI
 	dad.ears = 0.0
-	dad.stops = mini(9, 2 + int(visit * 0.8))
+	dad.stops = mini(9, 1 + int(visit * 0.9))
 	for k in kids:
 		k.lit = 0.0
 
@@ -364,25 +370,81 @@ func _go(dt: float, speed: float) -> bool: # follows the path; true once he is t
 	return false
 
 
-## Picks where to look next: usually somewhere random, but the later it gets the more he trusts his hunches.
+## How much a walking point is worth checking: tucked-away places, and ones he hasn't looked at for a while.
+func _worth(i: int) -> float:
+	var hidden := 1.0 - float(room.exposure[i])
+	return (0.15 + hidden * hidden) * clampf((clock - searched[i]) / 75.0, 0.02, 1.0)
+
+
+func _remember(want: float) -> void:
+	for i in room.view_from(dad.pos):
+		var to := room.nav.get_point_position(i) - dad.pos
+		if absf(angle_difference(want, atan2(-to.x, -to.y))) < 0.36:
+			searched[i] = clock
+
+
+## Works out which directions to shine the light in from where he stands, best hiding places first.
+func _start_look() -> void:
+	dad.st = LOOK
+	dad.t = 0.0
+	dad.hold = 0.0
+	dad.looks.clear()
+	room.prepare()
+	var bins := PackedFloat32Array()
+	bins.resize(20)
+	for i in room.view_from(dad.pos):
+		var to := room.nav.get_point_position(i) - dad.pos
+		bins[posmod(roundi(atan2(-to.x, -to.y) / TAU * 20.0), 20)] += _worth(i)
+	var picked := []
+	for n in 2 + mini(3, (visit + 1) / 2):
+		var best := -1
+		for k in 20:
+			if bins[k] > 0.0 and (best < 0 or bins[k] > bins[best]):
+				best = k
+		if best < 0:
+			break
+		picked.append(best * TAU / 20.0)
+		for d in [-2, -1, 0, 1, 2]:
+			bins[posmod(best + d, 20)] = 0.0
+	if randf() < minf(0.5, 0.1 + visit * 0.1): # and behind him, in case somebody is following
+		picked.append(dad.yaw + PI)
+	var at := dad.beam
+	while not picked.is_empty(): # in the order that takes the least turning
+		picked.sort_custom(func(a, b): return absf(angle_difference(at, a)) < absf(angle_difference(at, b)))
+		at = picked.pop_front()
+		dad.looks.append(at)
+
+
+## Picks where to go next: wherever shows him the most places he hasn't checked. Later on he also trusts his hunches.
 func _next_stop() -> void:
 	dad.t = 0.0
+	dad.hold = 0.0
 	if dad.stops <= 0:
 		dad.path = room.route(dad.pos, Room.STAIR_FOOT, true)
 		dad.st = UPSTAIRS
 		dad.line = randi_range(13, 15)
 		return
 	dad.stops -= 1
+	room.prepare()
 	var left := active()
-	var near := Vector2(randf_range(-6, 6), randf_range(-5, 5))
+	var hunch := Vector2.INF
 	if randf() < minf(0.7, 0.05 + visit * 0.09) and not left.is_empty():
-		near = left.pick_random().pos
-	var best := 1e9
+		hunch = left.pick_random().pos
+	var best := -1.0
 	var to := dad.pos
-	for p in Room.POSTS:
-		var d := p.distance_to(near) + randf_range(0.0, 1.5) + (50.0 if p.distance_to(dad.pos) < 1.0 else 0.0)
-		if d < best:
-			best = d
+	for n in Room.POSTS.size():
+		var p := Room.POSTS[n]
+		var far := p.distance_to(dad.pos)
+		if far < 1.0:
+			continue
+		var score := 0.0
+		for i in room.views[n]:
+			score += _worth(i)
+		score *= randf_range(0.6, 1.4) / (4.0 + far)
+		if hunch != Vector2.INF:
+			score *= 1.0 + 3.0 * exp(-p.distance_to(hunch) / 2.5)
+		if score > best:
+			best = score
 			to = p
 	dad.path = room.route(dad.pos, to, true)
 	dad.st = WALK
@@ -415,22 +477,32 @@ func _hunt(dt: float) -> void:
 			if z >= Room.STAIR_FOOT.y:
 				dad.pos = Room.STAIR_FOOT
 				dad.y = 0.0
-				dad.st = LOOK
-				dad.t = 0.0
+				_start_look()
 				dad.line = 6
-		LOOK: # sweeps the light from side to side
-			var long := maxf(0.9, 2.4 - visit * 0.18)
-			_point(sin(dad.t / long * TAU) * minf(1.4, 0.75 + visit * 0.1), dt)
-			if dad.t >= long:
+		LOOK: # turns to each place worth checking, one after another
+			if dad.looks.is_empty():
 				_next_stop()
+				return
+			var want: float = dad.looks[0]
+			dad.yaw = rotate_toward(dad.yaw, want, dt * 3.5)
+			dad.beam = rotate_toward(dad.beam, want + sin(dad.t * 4.0) * 0.22, dt * (3.2 + visit * 0.15))
+			if absf(angle_difference(dad.beam, want)) < 0.3:
+				dad.hold += dt
+				if dad.hold > maxf(0.35, 0.75 - visit * 0.05):
+					_remember(want)
+					dad.looks.remove_at(0)
+					dad.hold = 0.0
 		WALK:
-			_point(sin(dad.t * 2.3) * minf(0.6, 0.25 + visit * 0.06), dt)
+			dad.hold -= dt
+			if dad.hold <= 0.0: # glances to either side as he goes
+				dad.hold = randf_range(0.5, 1.0)
+				dad.glance = randf_range(0.3, 0.6 + minf(0.7, visit * 0.15)) * (-1.0 if dad.glance > 0.0 else 1.0)
+			_point(dad.glance, dt)
 			if _go(dt, dad.speed):
-				dad.st = LOOK
-				dad.t = 0.0
+				_start_look()
 				dad.line = [6, 7, 8][randi() % 3]
 		UPSTAIRS:
-			_point(0.0, dt)
+			_point(0.0 if dad.path.is_empty() else sin(dad.t * 1.8) * 0.9, dt)
 			if dad.path.is_empty():
 				var z := dad.pos.y - maxf(2.4, dad.speed) * dt
 				dad.pos = Vector2(6.28, z)

@@ -253,7 +253,7 @@ func _draw_people(dt: float) -> void:
 		f.pose(Vector3(at.x, 0, at.y), aim.x if k == me() else k.yaw, dt, k.duck, k.pitch)
 	dad.visible = sim.phase == Sim.HUNT
 	if dad.visible:
-		dad.pose(Vector3(sim.dad.pos.x, sim.dad.y, sim.dad.pos.y), sim.dad.yaw, dt)
+		dad.pose(Vector3(sim.dad.pos.x, sim.dad.y + 0.11 * smoothstep(0.0, 0.15, sim.dad.y), sim.dad.pos.y), sim.dad.yaw, dt)
 		var turn := angle_difference(sim.dad.yaw, sim.dad.beam)
 		dad.arms[1].rotation.y = turn
 		dad.beam.visible = not room.env.volumetric_fog_enabled

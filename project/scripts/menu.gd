@@ -6,7 +6,7 @@ signal resume_pressed
 signal leave_match_pressed
 
 ## Shown on the main menu. tools/publish.sh fills this in.
-const NEWS := "Much scarier. New realistic look, a new Dad, a thunderstorm, and something waiting when he catches you."
+const NEWS := "Dad searches properly now and checks the corners. His legs stay in his robe."
 const INK := Color("#0b0a0c")
 const PAPER := Color("#d9d2c0")
 const GREEN := Color("#9fd07a")
