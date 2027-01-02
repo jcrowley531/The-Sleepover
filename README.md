@@ -9,4 +9,7 @@ When Dad comes down, the lights go out. Stay out of his flashlight and survive u
   - `scripts/figure.gd`: the kids, Dad and the alien. `scripts/night_view.gd`: camera, controls and sounds.
 - `updates/` is what installed copies download when they open. Don't move or delete `updates/base/`.
 
-To send out a change: `project/tools/publish.sh "What changed"`, test it, then push to `main`.
+To send out a change: `project/tools/publish.sh "What changed"`, sign it with `tools/sign.py`, test it, then push to `main`.
+
+Updates are signed. Games only install an update whose signature matches the public key in `project/scripts/signed_updates.gd`.
+The private key is on the owner's computer, in Documents/Game Signing Key. It must never be put in this repository.

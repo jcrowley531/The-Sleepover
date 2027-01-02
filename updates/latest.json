@@ -1,7 +1,8 @@
 {
- "build": 7,
+ "build": 8,
  "base": 1,
- "file": "7.pck",
- "sha256": "6d55c8628536abe5c7d11bca5866bb9606d7b453bf11108ef8dac15c54ce4f66",
- "note": "Five different rooms! A new one every game. Aliens thrown counter. Your nerve runs out faster."
+ "file": "8.pck",
+ "sha256": "f6fe012c8d51e3effe06a7303b00de320efb0d35b7acf18f6a2c30e2fdcc77b3",
+ "note": "Updates are now signed, so your game only installs real ones.",
+ "sig": "pFTsTdzBVVA54HGZ2S3CCcAY2xIjQAkYRyYKRZgv/yPjA/GXBhBAEroYpu+GnryUFmoCX22hkXGOWB+tWAH6O/Id6cCJXuuKDcjwbv35NMs1FUSJXes3f3V5LitiV9/u7rEjIYa8ME1wcciGqqATdqOh+a1xsj+qusNPz4QIXKKBZdsqy84hH8DO7D2ygLHNzHXn5JDBe0qYjJv45kJw8WYeg76LPd8UhJWCtRezwWXmwv1Suyeext9p2C8UzYwEF5flbVVf+fZPXwrsngyzS55p6GcfeVCJyvCnH7RKohxjJm6K9nTl980c4Ei20rmigsV5raQ9qZF0bvRF6n1SWUvxV/2O83hTwoQ3r4Fe26Az5ChtMZnvNuXIcn3IigzpcWVSmjXeeC/OeWv83c7eo88fIXBdg0Q88VBZ9zN7vHSCrqtuxF43s8u+F1QqCiVeU01Upmb80Nooq0iO4igVr/UQdwUEbjEJutC1heLORiOX0Z9XM6vLH/5t8EWUqUsE"
 }

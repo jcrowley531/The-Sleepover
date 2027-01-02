@@ -6,7 +6,7 @@ signal resume_pressed
 signal leave_match_pressed
 
 ## Shown on the main menu. tools/publish.sh fills this in.
-const NEWS := "Five different rooms! A new one every game. Aliens thrown counter. Your nerve runs out faster."
+const NEWS := "Updates are now signed, so your game only installs real ones."
 const INK := Color("#0b0a0c")
 const PAPER := Color("#d9d2c0")
 const GREEN := Color("#9fd07a")

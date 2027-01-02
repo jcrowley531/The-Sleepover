@@ -66,7 +66,7 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	room.prepare()
-	await Updater.check()
+	await preload("res://scripts/signed_updates.gd").check(Updater)
 	menu.open("lobby" if Net.mode != "" else "main")
 
 
